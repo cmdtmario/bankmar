@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight, FileUp, NotebookPen } from 'lucide-react';
 // RF-20 a RF-28: faturas por cartão, importação (PDF, texto, manual) e lançamentos.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { supabase, ok } from '../lib/supabase';
 import type { Cartao, FaturaResumo } from '../lib/dados';
 import { lerFatura, LeitorError, type FaturaLida } from '../lib/faturas';
@@ -26,6 +26,29 @@ export function Faturas() {
 
   const carregar = () => rodar(async () => setResumos(ok(await supabase.from('invoice_summary').select('*').eq('competencia', comp)) as FaturaResumo[]));
   useEffect(() => { setResumos(null); carregar(); }, [comp]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Como no Mês: se todas as faturas do mês atual estão pagas (ou zeradas e conferidas), abre direto o mês seguinte, uma vez.
+  const avancou = useRef(false);
+  const [aviso, setAviso] = useState<string | null>(null);
+  useEffect(() => {
+    if (!resumos || avancou.current || comp !== competenciaDe(hojeBrasilia())) return;
+    avancou.current = true;
+    const ativos = c.cartoes.filter((k) => k.ativo);
+    if (!ativos.length) return;
+    const ids = resumos.map((r) => r.invoice_id);
+    (async () => {
+      const pg = ids.length ? (ok(await supabase.from('payments').select('invoice_id, valor').in('invoice_id', ids)) as { invoice_id: string; valor: number }[]) : [];
+      const quitada = (k: Cartao) => {
+        const r = resumos.find((x) => x.card_id === k.id);
+        if (!r) return false;
+        const total = Math.round(Number(r.total) * 100);
+        if (total === 0) return Boolean((r as FaturaResumo & { zerada_conferida_em?: string | null }).zerada_conferida_em);
+        const pago = Math.round(pg.filter((p) => p.invoice_id === r.invoice_id).reduce((s, p) => s + Number(p.valor), 0) * 100);
+        return r.confirmada && pago >= total;
+      };
+      if (ativos.every(quitada)) { setAviso(`As faturas de ${nomeMes(comp)} estão todas pagas. Mostrando o mês seguinte.`); setComp(somaMeses(comp, 1)); }
+    })().catch(() => {});
+  }, [resumos]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const cartoes = c.cartoes.filter((k) => k.ativo || resumos?.some((r) => r.card_id === k.id));
   const desativados = c.cartoes.filter((k) => !cartoes.includes(k));
@@ -62,6 +85,7 @@ export function Faturas() {
         <button onClick={() => setComp(somaMeses(comp, 1))} aria-label="Próximo mês" className="icone"><ChevronRight size={20} /></button>
       </div>
       <Erro msg={erro} />
+      {aviso && <div className="okmsg">{aviso}</div>}
       {!resumos ? <Carregando /> : !cartoes.length ? <p className="sub">Cadastre seus cartões em “Mais”.</p> : cartoes.map((k) => {
         const r = resumos.find((x) => x.card_id === k.id);
         return (
