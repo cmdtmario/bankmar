@@ -16,7 +16,7 @@ import { Revisao } from './Revisao';
 export interface Importacao { cartao: Cartao; lida: FaturaLida; origem: 'pdf' | 'texto' | 'manual'; arquivo: string | null; avisos: string[] }
 
 export function Faturas() {
-  const { c } = useCadastros();
+  const { c, recarregar } = useCadastros();
   const [comp, setComp] = useState(competenciaDe(hojeBrasilia()));
   const [resumos, setResumos] = useState<FaturaResumo[] | null>(null);
   const [importando, setImportando] = useState<Importacao | null>(null);
@@ -28,6 +28,9 @@ export function Faturas() {
   useEffect(() => { setResumos(null); carregar(); }, [comp]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const cartoes = c.cartoes.filter((k) => k.ativo || resumos?.some((r) => r.card_id === k.id));
+  const desativados = c.cartoes.filter((k) => !cartoes.includes(k));
+  const [verDesativados, setVerDesativados] = useState(false);
+  const reativar = (id: string) => rodar(async () => { ok(await supabase.from('cards').update({ ativo: true, desativado_em: null }).eq('id', id)); await recarregar(); });
   const vencPadrao = (k: Cartao) => (k.dia_vencimento ? `${comp.slice(0, 8)}${String(k.dia_vencimento).padStart(2, '0')}` : null);
 
   const importarPdf = (k: Cartao, arq: File) => rodar(async () => {
@@ -87,6 +90,21 @@ export function Faturas() {
           </div>
         );
       })}
+      {resumos && desativados.length > 0 && (
+        <section className="desativados">
+          <button className="link-acao" aria-expanded={verDesativados} onClick={() => setVerDesativados(!verDesativados)}>
+            {verDesativados ? 'Esconder' : 'Não achou um cartão?'} {desativados.length} cartão(ões) desativado(s)
+          </button>
+          {verDesativados && (
+            <>
+              <p className="sub">Cartões desativados não aparecem nos meses. Se a fatura chegou, reative e ele volta a aparecer aqui e no Mês.</p>
+              <ul className="onde-lista">{desativados.map((k) => (
+                <li key={k.id}><span className="com-logo"><Logo nome={k.apelido} sempre />{k.apelido}</span><span className="sub">{k.final4 ? `final ${k.final4}` : ''}</span><button onClick={() => reativar(k.id)}>Reativar</button></li>
+              ))}</ul>
+            </>
+          )}
+        </section>
+      )}
       {texto && <ColarTexto cartao={texto} venc={vencPadrao(texto)} onFechar={() => setTexto(null)} onPronto={(imp) => { setTexto(null); setImportando(imp); }} />}
       {importando && <Revisao imp={importando} onFechar={() => setImportando(null)} onConfirmada={(c2) => { setImportando(null); setComp(c2); carregar(); }} />}
       {vendo && <Lancamentos cartao={vendo.cartao} invoiceId={vendo.invoice} onFechar={() => { setVendo(null); carregar(); }} />}

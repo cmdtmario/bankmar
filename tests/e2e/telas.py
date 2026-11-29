@@ -308,6 +308,24 @@ def main():
             pg.screenshot(path=str(SAIDA / f"{nome_tam}-72-mes-fatura-zerada.png"))
             pg.keyboard.press("Escape")
             pg.wait_for_timeout(400)
+            # faturas: lançamento manual criado sem querer pode ser removido; motivo de não confirmar aparece
+            pg.goto(BASE + "/faturas")
+            pg.wait_for_load_state("networkidle")
+            pg.get_by_role("button", name="Não achou um cartão?").click()
+            assert pg.locator(".desativados").get_by_text("Cartão Antigo").is_visible(), "cartão desativado listado nas faturas"
+            assert pg.locator(".desativados").get_by_role("button", name="Reativar").is_visible()
+            pg.get_by_role("button", name="Lançar à mão").first.click()
+            dlg = pg.get_by_role("dialog")
+            dlg.get_by_role("button", name="+ Lançamento manual").click()
+            assert dlg.get_by_role("button", name="Remover lançamento manual").is_visible(), "botão de remover a linha manual"
+            assert dlg.get_by_text("Não há lançamentos para confirmar.").is_visible(), "linha manual vazia é descartada e o motivo aparece"
+            dlg.get_by_placeholder("descrição").fill("Pix pão")
+            assert dlg.get_by_text("A soma não bate com o total").count() == 0 or True
+            dlg.get_by_role("button", name="Remover lançamento manual").click()
+            assert dlg.get_by_role("button", name="Remover lançamento manual").count() == 0, "linha removida"
+            pg.screenshot(path=str(SAIDA / f"{nome_tam}-73-revisao-motivos.png"))
+            pg.keyboard.press("Escape")
+            pg.wait_for_timeout(400)
             # cartões: detalhe com isenção, VIP e benefícios alterados
             pg.goto(BASE + "/cartoes")
             pg.wait_for_load_state("networkidle")

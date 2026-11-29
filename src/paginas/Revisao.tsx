@@ -44,12 +44,25 @@ export function Revisao({ imp, onFechar, onConfirmada }: { imp: Importacao; onFe
   const esperado = numeroDe(total);
   const conf = useMemo(() => conferirTotal(linhas ?? [], esperado), [linhas, esperado]);
   const invalidas = (linhas ?? []).filter((l) => !divisaoValida(l.valor, l.split_rule));
-  const podeConfirmar = comp && linhas && linhas.length > 0 && !invalidas.length && (!duplicada || substituir) && (conf.ok || justificativa.trim().length >= 5);
+  // Lançamento manual criado sem querer e deixado em branco (sem descrição e sem valor) é descartado ao confirmar.
+  const vazia = (l: Linha) => l.manual && !l.descricao_original.trim() && !l.valor;
+  const uteis = (linhas ?? []).filter((l) => !vazia(l));
+  const motivos = [
+    !comp && 'Informe o vencimento.',
+    linhas && !uteis.length && 'Não há lançamentos para confirmar.',
+    invalidas.length > 0 && `${invalidas.length} lançamento(s) com divisão inválida.`,
+    uteis.some((l) => l.manual && !l.descricao_original.trim()) && 'Há lançamento manual sem descrição: preencha ou remova.',
+    uteis.some((l) => l.parcelasTotal != null && l.parcelasTotal > 1 && !l.parcelaAtual) && 'Há lançamento com total de parcelas sem a parcela atual.',
+    duplicada && !substituir && 'Já existe fatura confirmada deste mês: marque “Substituir” acima.',
+    !conf.ok && justificativa.trim().length < 5 && 'A soma não bate com o total: escreva a justificativa da diferença (mínimo 5 letras) ou corrija o total.',
+  ].filter((x): x is string => Boolean(x));
+  const podeConfirmar = Boolean(linhas) && !motivos.length;
 
   const atualizar = (l: Linha) => setLinhas((ls) => ls!.map((x) => (x.k === l.k ? l : x)));
 
   const confirmar = () => rodar(async () => {
-    for (const l of linhas!) {
+    if (motivos.length) throw new Error(motivos.join(' '));
+    for (const l of uteis) {
       if (!l.descricao_original.trim()) throw new Error('Há lançamento manual sem descrição.');
       if (contemNumeroCartao(l.descricaoFinal) || contemNumeroCartao(l.descricao_original)) throw new Error(`A descrição "${l.descricaoFinal}" parece conter um número de cartão.`);
     }
@@ -57,7 +70,7 @@ export function Revisao({ imp, onFechar, onConfirmada }: { imp: Importacao; onFe
       card_id: imp.cartao.id, competencia: comp, vencimento: venc || null, total_impresso: esperado, origem: imp.origem,
       arquivo_nome: imp.arquivo, justificativa: conf.ok ? null : justificativa, substituir, avisos: imp.avisos,
       nao_encontradas: naoEnc.map((p) => ({ id: p.id, acao: p.acao })),
-      linhas: linhas!.map((l) => ({
+      linhas: uteis.map((l) => ({
         data: l.data, descricao_original: l.descricao_original, descricao: l.descricaoFinal.trim() || l.descricao_original, chave: chaveEstabelecimento(l.descricao_original),
         parcela_atual: l.parcelaAtual, parcelas_total: l.parcelasTotal, valor: l.valor, category_id: l.category_id,
         split_rule: l.split_rule, conferido: l.conferido, purchase_id: l.purchase_id, projecao_id: l.projecao_id, lembrar: false,
@@ -66,11 +79,13 @@ export function Revisao({ imp, onFechar, onConfirmada }: { imp: Importacao; onFe
     const { error } = await supabase.rpc('confirmar_fatura', { p: payload });
     if (error) {
       if (error.message.includes('FATURA_DUPLICADA')) { setDuplicada(true); throw new Error('Já existe uma fatura confirmada deste cartão neste mês. Marque “substituir” ou cancele.'); }
-      throw new Error(error.message);
+      if (/aal2|duas etapas|JWT|jwt expired/i.test(error.message)) throw new Error('Sua sessão expirou. Saia e entre de novo (com o código do autenticador) e confirme outra vez — a revisão continua aberta.');
+      throw new Error(`Não foi possível salvar: ${error.message}`);
     }
     onConfirmada(comp!);
   });
 
+  const removerLinha = (k: number) => setLinhas((ls) => ls!.filter((x) => x.k !== k));
   const novaLinha = () => setLinhas((ls) => [...(ls ?? []), { data: null, descricao: '', descricao_original: '', descricaoFinal: '', parcelaAtual: null, parcelasTotal: null, valor: 0, category_id: null, split_rule: { tipo: 'mario' }, purchase_id: null, projecao_id: null, origemSugestao: 'nenhuma', manual: true, conferido: true, k: Date.now() }]);
 
   return (
@@ -122,6 +137,7 @@ export function Revisao({ imp, onFechar, onConfirmada }: { imp: Importacao; onFe
                     </td>
                     <td>
                       <button onClick={() => setEditando(l)}>Editar</button>
+                      {l.manual && <button className="link-acao" onClick={() => removerLinha(l.k)} aria-label="Remover lançamento manual">Remover</button>}
                     </td>
                   </tr>
                 ))}
@@ -144,9 +160,10 @@ export function Revisao({ imp, onFechar, onConfirmada }: { imp: Importacao; onFe
             </div>
           )}
           {invalidas.length > 0 && <Erro msg={`${invalidas.length} lançamento(s) com divisão inválida (a soma das partes passa do valor).`} />}
+          {motivos.length > 0 && <ul className="motivos" aria-live="polite">{motivos.map((m) => <li key={m}>{m}</li>)}</ul>}
           <Erro msg={erro} />
           <div className="linha" style={{ marginTop: 10 }}>
-            <button className="pri" disabled={!podeConfirmar || ocupado} onClick={confirmar}>Confirmar importação</button>
+            <button className="pri" disabled={!podeConfirmar || ocupado} onClick={confirmar}>{ocupado ? 'Salvando…' : 'Confirmar importação'}</button>
             <button onClick={onFechar}>Cancelar</button>
           </div>
         </>

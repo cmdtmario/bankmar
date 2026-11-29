@@ -193,11 +193,12 @@ export function importarPlanilha2026(dados: ArrayBuffer | Uint8Array): Resultado
     meses.push(mes);
   }
   meses.sort((a, b) => a.competencia.localeCompare(b.competencia));
-  const ultima = meses.at(-1)?.competencia ?? '';
+  // Ativo = apareceu em algum dos 6 últimos meses da planilha (um mês sem uso não desativa o cartão).
+  const ultima = meses.at(-6)?.competencia ?? meses[0]?.competencia ?? '';
   return {
     meses,
     pessoas: [...pessoas].sort(),
-    cartoes: [...cartoes.entries()].map(([nome, c]) => ({ nome, emissor: c.emissor, ativo: c.ultimaComp === ultima })),
+    cartoes: [...cartoes.entries()].map(([nome, c]) => ({ nome, emissor: c.emissor, ativo: c.ultimaComp >= ultima })),
     ignoradas,
     divergencias,
   };
