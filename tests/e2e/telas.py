@@ -308,6 +308,12 @@ def main():
             pg.screenshot(path=str(SAIDA / f"{nome_tam}-72-mes-fatura-zerada.png"))
             pg.keyboard.press("Escape")
             pg.wait_for_timeout(400)
+            # pessoa: extrato mês a mês e quitação
+            pg.goto(BASE + "/pessoas/p1")
+            pg.wait_for_load_state("networkidle")
+            assert pg.get_by_role("heading", name="Mês a mês").is_visible(), "extrato mês a mês da pessoa"
+            assert pg.get_by_text("De meses anteriores").is_visible()
+            pg.screenshot(path=str(SAIDA / f"{nome_tam}-74-pessoa-extrato.png"), full_page=True)
             # faturas: lançamento manual criado sem querer pode ser removido; motivo de não confirmar aparece
             pg.goto(BASE + "/faturas")
             pg.wait_for_load_state("networkidle")
@@ -320,7 +326,11 @@ def main():
             assert dlg.get_by_role("button", name="Remover lançamento manual").is_visible(), "botão de remover a linha manual"
             assert dlg.get_by_text("Não há lançamentos para confirmar.").is_visible(), "linha manual vazia é descartada e o motivo aparece"
             dlg.get_by_placeholder("descrição").fill("Pix pão")
-            assert dlg.get_by_text("A soma não bate com o total").count() == 0 or True
+            dlg.get_by_label("Total para conferir", exact=False).fill("10,50")
+            dlg.get_by_role("button", name="Lançar a diferença", exact=False).click()
+            assert dlg.get_by_placeholder("descrição").last.input_value() == "IOF / encargos", "diferença vira lançamento"
+            assert not dlg.get_by_text("A soma não bate com o total").count(), "soma bate depois de lançar a diferença"
+            dlg.get_by_role("button", name="Remover lançamento manual").last.click()
             dlg.get_by_role("button", name="Remover lançamento manual").click()
             assert dlg.get_by_role("button", name="Remover lançamento manual").count() == 0, "linha removida"
             pg.screenshot(path=str(SAIDA / f"{nome_tam}-73-revisao-motivos.png"))

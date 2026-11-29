@@ -1,3 +1,4 @@
+import { extratoPessoa } from './resumo';
 // Dados da tela inicial (painel). Cálculos puros em `montarPainel` (testados); busca em `carregarPainel`.
 import { supabase, ok } from './supabase';
 import { garantirMes, type PagamentoDb } from './dados';
@@ -24,7 +25,7 @@ export interface PainelDados {
   serie: { comp: string; gasto: number; renda: number | null }[];
   categorias: { nome: string; valor: number }[];
   vencimentos: Vencimento[];
-  aReceber: { id: string; nome: string; saldo: number }[];
+  aReceber: { id: string; nome: string; saldo: number; anteriores: number; doMes: number }[];
   cartoes: { nome: string; total: number; mario: number }[];
   pendencias: { naoConferidos: number; aRevisar: number; semRenda: boolean };
   mediaTres: number | null;
@@ -42,8 +43,8 @@ export interface Brutos {
   faturas: { invoice_id: string; card_id: string; competencia: string; vencimento: string | null; total: number; total_mario: number; confirmada: boolean; qtd_nao_conferidas: number }[];
   cartoes: { id: string; apelido: string; banco_pagamento: string | null }[];
   pagamentos: PagamentoDb[];
-  itensPessoas: { person_id: string; valor: number }[];
-  recebimentos: { person_id: string; valor: number }[];
+  itensPessoas: { person_id: string; valor: number; competencia?: string }[];
+  recebimentos: { person_id: string; valor: number; data?: string }[];
   pessoas: { id: string; nome: string }[];
 }
 
@@ -73,11 +74,14 @@ export function montarPainel(b: Brutos): PainelDados {
     .filter((v) => v.falta > 0 && v.dias <= 10 && v.dias >= -60)
     .sort((a, c) => a.dias - c.dias || c.falta - a.falta);
 
-  const saldo = new Map<string, number>();
-  for (const i of b.itensPessoas) saldo.set(i.person_id, somaCentavos([saldo.get(i.person_id) ?? 0, Number(i.valor)]));
-  for (const r of b.recebimentos) saldo.set(r.person_id, somaCentavos([saldo.get(r.person_id) ?? 0, -Number(r.valor)]));
-  const aReceber = [...saldo.entries()]
-    .map(([id, s]) => ({ id, nome: b.pessoas.find((p) => p.id === id)?.nome ?? '?', saldo: s }))
+  const ids = new Set([...b.itensPessoas.map((i) => i.person_id), ...b.recebimentos.map((r) => r.person_id)]);
+  const compHoje = `${b.hoje.slice(0, 7)}-01`;
+  const aReceber = [...ids]
+    .map((id) => {
+      const e = extratoPessoa(b.itensPessoas.filter((i) => i.person_id === id).map((i) => ({ competencia: i.competencia ?? compHoje, valor: Number(i.valor) })),
+        b.recebimentos.filter((r) => r.person_id === id).map((r) => ({ data: r.data ?? b.hoje, valor: Number(r.valor) })), compHoje);
+      return { id, nome: b.pessoas.find((p) => p.id === id)?.nome ?? '?', saldo: e.saldo, anteriores: e.anteriores, doMes: e.doMes };
+    })
     .filter((p) => Math.abs(p.saldo) >= 0.01)
     .sort((a, c) => c.saldo - a.saldo);
 
@@ -116,8 +120,8 @@ export async function carregarPainel(comp: string, hoje: string): Promise<Painel
     supabase.from('invoice_summary').select('*').gte('competencia', somaMeses(comp, -2)).lte('competencia', somaMeses(comp, 1)),
     supabase.from('cards').select('id, apelido, banco_pagamento, ativo'),
     supabase.from('payments').select('*'),
-    supabase.from('person_items').select('person_id, valor').not('person_id', 'is', null),
-    supabase.from('receipts').select('person_id, valor'),
+    supabase.from('person_items').select('person_id, valor, competencia').not('person_id', 'is', null),
+    supabase.from('receipts').select('person_id, valor, data'),
     supabase.from('people').select('id, nome'),
   ]);
   return montarPainel({

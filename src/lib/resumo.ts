@@ -44,3 +44,37 @@ export function textoWhatsApp(p: { pessoa: string; periodo: string; itens: ItemP
   if (p.pix) linhas.push('', `Pix: ${p.pix}`);
   return linhas.join('\n');
 }
+
+/**
+ * Extrato mês a mês do que uma pessoa deve: o devido de cada mês, o recebido (pela data do recebimento),
+ * o saldo acumulado e quanto de cada mês ainda está em aberto — os recebimentos quitam primeiro os meses mais antigos.
+ * Meses depois de `compAtual` (contas já geradas do mês seguinte) aparecem como "a vencer" e não entram no saldo de agora.
+ */
+export function extratoPessoa(itens: { competencia: string; valor: number }[], recs: { data: string; valor: number }[], compAtual: string) {
+  const c = (v: number) => Math.round(v * 100);
+  const devido = new Map<string, number>();
+  for (const i of itens) devido.set(i.competencia.slice(0, 7), (devido.get(i.competencia.slice(0, 7)) ?? 0) + c(Number(i.valor)));
+  const recebido = new Map<string, number>();
+  for (const r of recs) recebido.set(r.data.slice(0, 7), (recebido.get(r.data.slice(0, 7)) ?? 0) + c(Number(r.valor)));
+  const meses = [...new Set([...devido.keys(), ...recebido.keys()])].sort();
+  let pago = [...recebido.values()].reduce((a, b) => a + b, 0);
+  let acum = 0;
+  const atual = compAtual.slice(0, 7);
+  const linhas = meses.map((m) => {
+    const d = devido.get(m) ?? 0; const r = recebido.get(m) ?? 0;
+    acum += d - r;
+    const usado = Math.min(Math.max(pago, 0), Math.max(d, 0)); pago -= usado;
+    return { mes: m, devido: d / 100, recebido: r / 100, acumulado: acum / 100, emAberto: (d - usado) / 100, futuro: m > atual };
+  });
+  const soma = (f: (l: (typeof linhas)[number]) => boolean) => Math.round(linhas.filter(f).reduce((s, l) => s + c(l.emAberto), 0)) / 100;
+  const sobra = Math.max(0, pago) / 100; // recebido a mais que o devido (crédito)
+  return {
+    meses: linhas,
+    anteriores: soma((l) => l.mes < atual),
+    doMes: soma((l) => l.mes === atual),
+    aVencer: soma((l) => l.futuro),
+    credito: sobra,
+    /** saldo de agora: tudo até o mês atual, menos crédito */
+    saldo: Math.round((soma((l) => !l.futuro) - sobra) * 100) / 100,
+  };
+}

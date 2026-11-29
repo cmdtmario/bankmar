@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { supabase, ok } from '../lib/supabase';
 import type { Pessoa, Tag } from '../lib/dados';
-import { agruparPorMarcador, rotuloParcela, textoWhatsApp, type ItemPessoa } from '../lib/resumo';
+import { agruparPorMarcador, extratoPessoa, rotuloParcela, textoWhatsApp, type ItemPessoa } from '../lib/resumo';
 import { gerarPdfResumo } from '../lib/pdfResumo';
 import { gerarToken, sha256Hex } from '../lib/token';
 import { brl, dataBR, competenciaDe, hojeBrasilia, somaMeses, somaCentavos, nomeMes } from '../lib/formato';
@@ -80,6 +80,8 @@ export function PessoaDetalhe() {
   const [itens, setItens] = useState<ItemDb[] | null>(null);
   const [recs, setRecs] = useState<Recebimento[]>([]);
   const [saldoGeral, setSaldoGeral] = useState(0);
+  const [extrato, setExtrato] = useState<ReturnType<typeof extratoPessoa> | null>(null);
+  const [quitarAte, setQuitarAte] = useState(somaMeses(hojeComp, -1));
   const [links, setLinks] = useState<LinkDb[]>([]);
   const [novoLink, setNovoLink] = useState<string | null>(null);
   const [rec, setRec] = useState({ data: hojeBrasilia(), valor: '', obs: '' });
@@ -91,13 +93,15 @@ export function PessoaDetalhe() {
     const [it, rc, todos, todosRec, lk] = await Promise.all([
       supabase.from('person_items').select('*').eq('person_id', id!).gte('competencia', ini).lte('competencia', fim),
       supabase.from('receipts').select('*').eq('person_id', id!).gte('data', ini).lte('data', fimData).order('data'),
-      supabase.from('person_items').select('valor').eq('person_id', id!),
-      supabase.from('receipts').select('valor').eq('person_id', id!),
+      supabase.from('person_items').select('valor, competencia').eq('person_id', id!),
+      supabase.from('receipts').select('valor, data').eq('person_id', id!),
       supabase.from('share_links').select('*').eq('person_id', id!).order('criado_em', { ascending: false }),
     ]);
     setItens((ok(it) as (ItemDb & { tag_nome: string | null })[]).map((x) => ({ ...x, valor: Number(x.valor), marcador: x.tag_nome })));
     setRecs((ok(rc) as Recebimento[]).map((r) => ({ ...r, valor: Number(r.valor) })));
-    setSaldoGeral(somaCentavos([...(ok(todos) as { valor: number }[]).map((x) => Number(x.valor)), ...(ok(todosRec) as { valor: number }[]).map((x) => -Number(x.valor))]));
+    const ex = extratoPessoa(ok(todos) as { valor: number; competencia: string }[], ok(todosRec) as { valor: number; data: string }[], hojeComp);
+    setExtrato(ex);
+    setSaldoGeral(ex.saldo);
     setLinks(ok(lk) as LinkDb[]);
   });
   useEffect(() => { carregar(); }, [id, ini, fim]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -121,9 +125,53 @@ export function PessoaDetalhe() {
         <div className="linha entre" style={{ marginTop: 8 }}>
           <div><div className="sub">Total do período</div><strong>{brl(total)}</strong></div>
           <div><div className="sub">Recebido no período</div><strong>{brl(recebido)}</strong></div>
-          <div><div className="sub">Saldo acumulado</div><strong>{brl(saldoGeral)}</strong></div>
+          <div><div className="sub">Saldo devedor hoje</div><strong>{brl(saldoGeral)}</strong></div>
         </div>
       </div>
+
+      {extrato && extrato.meses.length > 0 && (
+        <section className="extrato">
+          <h2>Mês a mês</h2>
+          <dl className="numeros-linha">
+            <div><dt>De meses anteriores</dt><dd className={extrato.anteriores > 0 ? 'alerta-txt' : ''}>{brl(extrato.anteriores)}</dd></div>
+            <div><dt>De {nomeMes(hojeComp)}</dt><dd>{brl(extrato.doMes)}</dd></div>
+            <div><dt>A vencer (meses seguintes)</dt><dd className="sub">{brl(extrato.aVencer)}</dd></div>
+            {extrato.credito > 0 && <div><dt>Crédito dele</dt><dd className="pos">{brl(extrato.credito)}</dd></div>}
+          </dl>
+          <div className="razao-tabela"><table>
+            <thead><tr><th>Mês</th><th className="num">Devido</th><th className="num">Recebido</th><th className="num">Em aberto</th><th className="num">Acumulado</th></tr></thead>
+            <tbody>{[...extrato.meses].reverse().map((m) => (
+              <tr key={m.mes} className={m.futuro ? 'sub' : ''}>
+                <td>{nomeMes(`${m.mes}-01`)}{m.futuro && <span className="selo-inst">a vencer</span>}</td>
+                <td className="num">{brl(m.devido)}</td>
+                <td className="num">{m.recebido ? brl(m.recebido) : '—'}</td>
+                <td className="num">{m.emAberto > 0.004 ? <strong className={m.futuro ? '' : 'alerta-txt'}>{brl(m.emAberto)}</strong> : <span className="pos">quitado</span>}</td>
+                <td className="num">{brl(m.acumulado)}</td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+          <p className="sub">Recebimentos quitam primeiro os meses mais antigos. Se vocês já acertaram os meses passados fora do sistema, registre a quitação abaixo — ela entra como um recebimento e dá para desfazer removendo-o.</p>
+          {(() => {
+            const opcoes = extrato.meses.filter((m) => !m.futuro && m.emAberto > 0.004).map((m) => m.mes);
+            if (!opcoes.length) return null;
+            const ateValido = opcoes.some((m) => m <= quitarAte.slice(0, 7)) ? quitarAte : `${opcoes[0]}-01`;
+            const valor = Math.round(extrato.meses.filter((m) => m.mes <= ateValido.slice(0, 7)).reduce((s, m) => s + m.emAberto, 0) * 100) / 100;
+            return (
+              <div className="linha quitar" style={{ alignItems: 'flex-end', flexWrap: 'wrap', gap: 8 }}>
+                <label>Quitar tudo até<select value={ateValido.slice(0, 7)} onChange={(e) => setQuitarAte(`${e.target.value}-01`)}>
+                  {opcoes.map((m) => <option key={m} value={m}>{nomeMes(`${m}-01`)}</option>)}
+                </select></label>
+                <button onClick={() => rodar(async () => {
+                  if (valor <= 0) return;
+                  const fimMes = (() => { const d = new Date(somaMeses(ateValido, 1) + 'T12:00:00Z'); d.setUTCDate(0); return d.toISOString().slice(0, 10); })();
+                  ok(await supabase.from('receipts').insert({ person_id: pessoa.id, data: fimMes, valor, observacao: `Quitação até ${nomeMes(ateValido)} (acerto)` }));
+                  await carregar();
+                })}>Registrar quitação de {brl(valor)}</button>
+              </div>
+            );
+          })()}
+        </section>
+      )}
       {!itens ? <Carregando /> : agruparPorMarcador(itens).map((g) => (
         <div className="card" key={g.marcador ?? '-'}>
           <div className="linha entre"><strong>{g.marcador ?? 'Pessoal'}</strong><strong>{brl(g.subtotal)}</strong></div>

@@ -54,7 +54,7 @@ export function Revisao({ imp, onFechar, onConfirmada }: { imp: Importacao; onFe
     uteis.some((l) => l.manual && !l.descricao_original.trim()) && 'Há lançamento manual sem descrição: preencha ou remova.',
     uteis.some((l) => l.parcelasTotal != null && l.parcelasTotal > 1 && !l.parcelaAtual) && 'Há lançamento com total de parcelas sem a parcela atual.',
     duplicada && !substituir && 'Já existe fatura confirmada deste mês: marque “Substituir” acima.',
-    !conf.ok && justificativa.trim().length < 5 && 'A soma não bate com o total: escreva a justificativa da diferença (mínimo 5 letras) ou corrija o total.',
+    !conf.ok && justificativa.trim().length < 3 && 'A soma não bate com o total: lance a diferença (ex.: IOF), escreva uma justificativa ou corrija o total.',
   ].filter((x): x is string => Boolean(x));
   const podeConfirmar = Boolean(linhas) && !motivos.length;
 
@@ -107,8 +107,15 @@ export function Revisao({ imp, onFechar, onConfirmada }: { imp: Importacao; onFe
           <div className={conf.ok ? 'okmsg' : 'aviso'}>
             Soma dos lançamentos: <strong>{brl(conf.soma)}</strong>
             {esperado != null && <> · fatura: <strong>{brl(esperado)}</strong>{!conf.ok && <> · diferença <strong>{brl(conf.diferenca)}</strong></>}</>}
+            {!conf.ok && conf.diferenca != null && (
+              <div style={{ marginTop: 6 }}>
+                <button onClick={() => setLinhas((ls) => [...(ls ?? []), { data: venc || null, descricao: 'IOF / encargos', descricao_original: 'IOF / encargos', descricaoFinal: 'IOF / encargos', parcelaAtual: null, parcelasTotal: null, valor: -conf.diferenca!, category_id: null, split_rule: { tipo: 'mario' }, purchase_id: null, projecao_id: null, origemSugestao: 'nenhuma', manual: true, conferido: true, k: Date.now() }])}>
+                  Lançar a diferença de {brl(-conf.diferenca)} (IOF / encargos)
+                </button>
+              </div>
+            )}
             {!conf.ok && (
-              <label style={{ marginTop: 6 }}>Justifique a diferença para confirmar (RF-26)
+              <label style={{ marginTop: 6 }}>Ou justifique a diferença para confirmar
                 <input value={justificativa} onChange={(e) => setJustificativa(e.target.value)} placeholder="ex.: IOF lançado na próxima fatura" />
               </label>
             )}

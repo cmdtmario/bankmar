@@ -169,7 +169,7 @@ export function Painel() {
           {!d ? <Esqueleto altura={100} /> : !d.aReceber.length ? <p className="sub">Ninguém te deve nada agora.</p> : (
             <ul className="lista-simples">
               {d.aReceber.map((p) => (
-                <li key={p.id}><button className="linha-botao" onClick={() => nav(`/pessoas/${p.id}`)}><span className="grow">{p.nome}</span><span className={`num ${p.saldo < 0 ? 'neg' : ''}`}>{brl(p.saldo)}</span><ChevronRight size={16} aria-hidden="true" /></button></li>
+                <li key={p.id}><button className="linha-botao" onClick={() => nav(`/pessoas/${p.id}`)}><span className="grow">{p.nome}<span className="sub" style={{ display: 'block', fontSize: '.78rem' }}>{p.anteriores > 0 ? `${brl(p.anteriores)} de meses anteriores · ` : ''}{brl(p.doMes)} deste mês</span></span><span className={`num ${p.saldo < 0 ? 'neg' : ''}`}>{brl(p.saldo)}</span><ChevronRight size={16} aria-hidden="true" /></button></li>
               ))}
             </ul>
           )}

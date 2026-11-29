@@ -37,7 +37,7 @@ describe('Painel', () => {
     expect(d.vencimentos.map((v) => [v.nome, v.dias])).toEqual([['Luz', -5], ['Fatura Itaú Azul', 0], ['Aluguel', 1]]);
   });
   it('a receber, categorias e pendências', () => {
-    expect(d.aReceber).toEqual([{ id: 'd', nome: 'Diego', saldo: 700 }]);
+    expect(d.aReceber).toEqual([{ id: 'd', nome: 'Diego', saldo: 700, anteriores: 0, doMes: 700 }]);
     expect(d.categorias[0]).toEqual({ nome: 'Moradia', valor: 1500 });
     expect(d.pendencias).toEqual({ naoConferidos: 3, aRevisar: 0, semRenda: false });
     expect(d.cartoes).toEqual([{ nome: 'Itaú Azul', total: 900, mario: 600 }]);
