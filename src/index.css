@@ -461,3 +461,73 @@ label.check input { width: 20px; height: 20px; accent-color: var(--ouro); }
 .motivos { margin: 10px 0 0; padding-left: 18px; color: var(--alerta); font-size: .9rem; }
 .motivos li + li { margin-top: 2px; }
 .desativados { margin-top: 18px; border-top: 1px solid var(--linha); padding-top: 10px; }
+
+/* Benefícios: treino */
+.sub-seg { margin-top: 4px; }
+.demo { position: relative; display: inline-block; flex: none; border-radius: 10px; overflow: hidden; background: #f4f4f2; }
+.demo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.demo img.quadro-2 { animation: demo-quadro 1.8s steps(1, end) infinite; }
+@keyframes demo-quadro { 0% { opacity: 0; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .demo img.quadro-2 { animation: none; opacity: 0; } }
+.demo-vazio { display: inline-grid; place-items: center; background: var(--card); color: var(--sub); border: 1px solid var(--linha); }
+.demo-botao { padding: 0; border: 0; background: none; border-radius: 10px; }
+.demo-grande { display: flex; justify-content: center; margin-bottom: 8px; }
+.demo-grande .demo { width: min(260px, 70vw) !important; height: min(260px, 70vw) !important; }
+.semana { list-style: none; padding: 0; margin: 8px 0 12px; }
+.semana > li { display: grid; grid-template-columns: 58px 1fr; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--linha); }
+.semana > li.hoje { background: color-mix(in srgb, var(--ouro) 7%, transparent); border-radius: 10px; padding-left: 6px; padding-right: 6px; }
+.semana-dia { font-weight: 600; color: var(--sub); display: flex; flex-direction: column; gap: 4px; }
+.semana > li.hoje .semana-dia { color: var(--ouro-claro); }
+.semana-fichas { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.semana-ficha { display: flex; align-items: center; gap: 8px; }
+.semana-ficha .linha-botao { flex: 1; min-width: 0; }
+.feito { display: inline-flex; align-items: center; gap: 4px; font-size: .85rem; }
+.barras-grupo { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.barras-grupo li { display: grid; grid-template-columns: 120px 1fr 28px; align-items: center; gap: 8px; font-size: .88rem; }
+.barras-grupo .barra { height: 8px; }
+.barras-grupo .barra span, .barra-descanso .barra span { display: block; height: 100%; background: var(--ouro); border-radius: inherit; }
+.voltar { padding: 0; margin: 4px 0; }
+.itens-ficha { list-style: none; padding: 0; margin: 4px 0 12px; }
+.itens-ficha li { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--linha); }
+.meta-item { display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.acoes-item { display: flex; gap: 2px; }
+.acoes-item .icone { padding: 6px; }
+.grade-campos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+.stepper { display: flex; align-items: center; gap: 8px; }
+.stepper button { width: 38px; height: 38px; padding: 0; font-size: 1.2rem; }
+.stepper span { min-width: 24px; text-align: center; font-weight: 600; }
+.busca { display: flex; align-items: center; gap: 8px; border: 1px solid var(--linha); border-radius: 10px; padding: 0 10px; }
+.busca input { border: 0; background: transparent; flex: 1; padding: 10px 0; }
+.chips-grupos { display: flex; gap: 6px; overflow-x: auto; padding: 8px 0; scrollbar-width: thin; }
+.chips-grupos button { white-space: nowrap; border-radius: 999px; padding: 4px 12px; font-size: .85rem; background: transparent; }
+.chips-grupos button.ativo { border-color: var(--ouro); background: color-mix(in srgb, var(--ouro) 14%, transparent); }
+.lista-exercicios { list-style: none; padding: 0; margin: 0 0 8px; max-height: 55vh; overflow-y: auto; }
+.lista-exercicios .linha-botao { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 2px; }
+.grade-exercicios { list-style: none; padding: 0; margin: 8px 0 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.grade-exercicios button { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px; text-align: center; background: transparent; }
+.grade-exercicios .sub { font-size: .76rem; }
+.recorde { display: inline-flex; align-items: center; gap: 6px; color: var(--ouro-claro); }
+.sessao { padding-bottom: 90px; }
+.sessao-topo { display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; background: var(--fundo, #080808); z-index: 2; padding: 8px 0; border-bottom: 1px solid var(--linha); }
+.cronometro { display: inline-flex; align-items: center; gap: 6px; font-size: 1.1rem; color: var(--ouro-claro); }
+.bloco-exercicio { padding: 12px 0; border-bottom: 1px solid var(--linha); }
+.tabela-series { width: 100%; border-collapse: collapse; margin: 8px 0 4px; }
+.tabela-series th { font-size: .75rem; color: var(--sub); font-weight: 500; text-align: left; padding: 2px 4px; }
+.tabela-series td { padding: 3px 4px; }
+.tabela-series input { width: 100%; max-width: 110px; text-align: center; padding: 8px 4px; }
+.tabela-series tr.feita input { border-color: color-mix(in srgb, var(--ganho, #3fb37f) 60%, transparent); }
+.check-serie { width: 40px; height: 38px; padding: 0; display: grid; place-items: center; }
+.check-serie.ativo { background: var(--ganho, #3fb37f); border-color: var(--ganho, #3fb37f); color: #fff; }
+.barra-descanso { position: fixed; left: 0; right: 0; bottom: calc(64px + env(safe-area-inset-bottom)); z-index: 30; display: grid; grid-template-columns: auto auto 1fr auto auto; align-items: center; gap: 10px; padding: 10px 14px; background: var(--card); border-top: 1px solid var(--ouro); }
+.barra-descanso strong { font-size: 1.3rem; color: var(--ouro-claro); }
+.barra-descanso .barra { height: 6px; }
+@media (min-width: 1024px) { .barra-descanso { left: 240px; bottom: 0; } }
+.lista-sessoes { list-style: none; padding: 0; margin: 10px 0; }
+.lista-sessoes > li { border-bottom: 1px solid var(--linha); padding: 6px 0; }
+.sessao-detalhe { padding: 4px 2px 8px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+.meta-item { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.meta-item > span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.bloco-exercicio > .linha, .itens-ficha li { flex-wrap: nowrap; }
+.tabela-series td { vertical-align: middle; }

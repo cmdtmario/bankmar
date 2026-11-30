@@ -1,0 +1,879 @@
+[
+{
+"id": "Barbell_Squat",
+"nome": "Agachamento livre",
+"grupo": "Quadríceps",
+"secundarios": [
+"Glúteos",
+"Lombar",
+"Panturrilha",
+"Posterior de coxa"
+],
+"equipamento": "Barra",
+"imagens": 2
+},
+{
+"id": "Front_Barbell_Squat",
+"nome": "Agachamento frontal",
+"grupo": "Quadríceps",
+"secundarios": [
+"Glúteos",
+"Panturrilha",
+"Posterior de coxa"
+],
+"equipamento": "Barra",
+"imagens": 2
+},
+{
+"id": "Leg_Press",
+"nome": "Leg press 45°",
+"grupo": "Quadríceps",
+"secundarios": [
+"Glúteos",
+"Panturrilha",
+"Posterior de coxa"
+],
+"equipamento": "Máquina",
+"imagens": 2
+},
+{
+"id": "Hack_Squat",
+"nome": "Agachamento hack",
+"grupo": "Quadríceps",
+"secundarios": [
+"Glúteos",
+"Panturrilha",
+"Posterior de coxa"
+],
+"equipamento": "Máquina",
+"imagens": 2
+},
+{
+"id": "Smith_Machine_Squat",
+"nome": "Agachamento no Smith",
+"grupo": "Quadríceps",
+"secundarios": [
+"Glúteos",
+"Lombar",
+"Panturrilha",
+"Posterior de coxa"
+],
+"equipamento": "Máquina",
+"imagens": 2
+},
+{
+"id": "Leg_Extensions",
+"nome": "Cadeira extensora",
+"grupo": "Quadríceps",
+"secundarios": [],
+"equipamento": "Máquina",
+"imagens": 2
+},
+{
+"id": "Goblet_Squat",
+"nome": "Agachamento goblet",
+"grupo": "Quadríceps",
+"secundarios": [
+"Glúteos",
+"Ombros",
+"Panturrilha",
+"Posterior de coxa"
+],
+"equipamento": "Kettlebell",
+"imagens": 2
+},
+{
+"id": "Dumbbell_Lunges",
+"nome": "Avanço com halteres",
+"grupo": "Quadríceps",
+"secundarios": [
+"Glúteos",
+"Panturrilha",
+"Posterior de coxa"
+],
+"equipamento": "Halteres",
+"imagens": 2
+},
+{
+"id": "Barbell_Walking_Lunge",
+"nome": "Passada com barra",
+"grupo": "Quadríceps",
+"secundarios": [
+"Glúteos",
+"Panturrilha",
+"Posterior de coxa"
+],
+"equipamento": "Barra",
+"imagens": 2
+},
+{
+"id": "Split_Squat_with_Dumbbells",
+"nome": "Agachamento búlgaro",
+"grupo": "Quadríceps",
+"secundarios": [
+"Glúteos",
+"Posterior de coxa"
+],
+"equipamento": "Halteres",
+"imagens": 2
+},
+{
+"id": "Romanian_Deadlift",
+"nome": "Stiff / levantamento romeno",
+"grupo": "Posterior de coxa",
+"secundarios": [
+"Glúteos",
+"Lombar",
+"Panturrilha"
+],
+"equipamento": "Barra",
+"imagens": 2
+},
+{
+"id": "Lying_Leg_Curls",
+"nome": "Mesa flexora",
+"grupo": "Posterior de coxa",
+"secundarios": [],
+"equipamento": "Máquina",
+"imagens": 2
+},
+{
+"id": "Seated_Leg_Curl",
+"nome": "Cadeira flexora",
+"grupo": "Posterior de coxa",
+"secundarios": [],
+"equipamento": "Máquina",
+"imagens": 2
+},
+{
+"id": "Glute_Ham_Raise",
+"nome": "Flexão nórdica (glute ham)",
+"grupo": "Posterior de coxa",
+"secundarios": [
+"Glúteos",
+"Panturrilha"
+],
+"equipamento": "Máquina",
+"imagens": 2
+},
+{
+"id": "Barbell_Hip_Thrust",
+"nome": "Elevação pélvica",
+"grupo": "Glúteos",
+"secundarios": [
+"Panturrilha",
+"Posterior de coxa"
+],
+"equipamento": "Barra",
+"imagens": 2
+},
+{
+"id": "Barbell_Glute_Bridge",
+"nome": "Ponte de glúteo com barra",
+"grupo": "Glúteos",
+"secundarios": [
+"Panturrilha",
+"Posterior de coxa"
+],
+"equipamento": "Barra",
+"imagens": 2
+},
+{
+"id": "Thigh_Abductor",
+"nome": "Cadeira abdutora",
+"grupo": "Glúteos",
+"secundarios": [],
+"equipamento": "Máquina",
+"imagens": 2
+},
+{
+"id": "Thigh_Adductor",
+"nome": "Cadeira adutora",
+"grupo": "Adutores",
+"secundarios": [
+"Glúteos",
+"Posterior de coxa"
+],
+"equipamento": "Máquina",
+"imagens": 2
+},
+{
+"id": "Glute_Kickback",
+"nome": "Coice de glúteo",
+"grupo": "Glúteos",
+"secundarios": [
+"Posterior de coxa"
+],
+"equipamento": "Peso do corpo",
+"imagens": 2
+},
+{
+"id": "Standing_Calf_Raises",
+"nome": "Panturrilha em pé",
+"grupo": "Panturrilha",
+"secundarios": [],
+"equipamento": "Máquina",
+"imagens": 2
+},
+{
+"id": "Seated_Calf_Raise",
+"nome": "Panturrilha sentado",
+"grupo": "Panturrilha",
+"secundarios": [],
+"equipamento": "Máquina",
+"imagens": 2
+},
+{
+"id": "Calf_Press_On_The_Leg_Press_Machine",
+"nome": "Panturrilha no leg press",
+"grupo": "Panturrilha",
+"secundarios": [],
+"equipamento": "Máquina",
+"imagens": 2
+},
+{
+"id": "Pullups",
+"nome": "Barra fixa",
+"grupo": "Costas",
+"secundarios": [
+"Bíceps"
+],
+"equipamento": "Peso do corpo",
+"imagens": 2
+},
+{
+"id": "Wide-Grip_Lat_Pulldown",
+"nome": "Puxada aberta",
+"grupo": "Costas",
+"secundarios": [
+"Bíceps",
+"Ombros"
+],
+"equipamento": "Cabo/polia",
+"imagens": 2
+},
+{
+"id": "Close-Grip_Front_Lat_Pulldown",
+"nome": "Puxada fechada",
+"grupo": "Costas",
+"secundarios": [
+"Bíceps",
+"Ombros"
+],
+"equipamento": "Cabo/polia",
+"imagens": 2
+},
+{
+"id": "Bent_Over_Barbell_Row",
+"nome": "Remada curvada",
+"grupo": "Costas",
+"secundarios": [
+"Bíceps",
+"Ombros"
+],
+"equipamento": "Barra",
+"imagens": 2
+},
+{
+"id": "One-Arm_Dumbbell_Row",
+"nome": "Remada unilateral (serrote)",
+"grupo": "Costas",
+"secundarios": [
+"Bíceps",
+"Ombros"
+],
+"equipamento": "Halteres",
+"imagens": 2
+},
+{
+"id": "Seated_Cable_Rows",
+"nome": "Remada baixa",
+"grupo": "Costas",
+"secundarios": [
+"Bíceps",
+"Ombros"
+],
+"equipamento": "Cabo/polia",
+"imagens": 2
+},
+{
+"id": "T-Bar_Row_with_Handle",
+"nome": "Remada cavalinho",
+"grupo": "Costas",
+"secundarios": [
+"Bíceps"
+],
+"equipamento": "Barra",
+"imagens": 2
+},
+{
+"id": "Straight-Arm_Pulldown",
+"nome": "Pulldown braço estendido",
+"grupo": "Costas",
+"secundarios": [],
+"equipamento": "Cabo/polia",
+"imagens": 2
+},
+{
+"id": "Barbell_Deadlift",
+"nome": "Levantamento terra",
+"grupo": "Costas",
+"secundarios": [
+"Antebraço",
+"Glúteos",
+"Lombar",
+"Panturrilha",
+"Posterior de coxa",
+"Quadríceps",
+"Trapézio"
+],
+"equipamento": "Barra",
+"imagens": 2
+},
+{
+"id": "Hyperextensions_Back_Extensions",
+"nome": "Extensão lombar (banco romano)",
+"grupo": "Lombar",
+"secundarios": [
+"Glúteos",
+"Posterior de coxa"
+],
+"equipamento": "Outro",
+"imagens": 2
+},
+{
+"id": "Smith_Machine_Bent_Over_Row",
+"nome": "Remada no Smith",
+"grupo": "Costas",
+"secundarios": [
+"Bíceps",
+"Ombros"
+],
+"equipamento": "Máquina",
+"imagens": 2
+},
+{
+"id": "Barbell_Shrug",
+"nome": "Encolhimento com barra",
+"grupo": "Trapézio",
+"secundarios": [],
+"equipamento": "Barra",
+"imagens": 2
+},
+{
+"id": "Dumbbell_Shrug",
+"nome": "Encolhimento com halteres",
+"grupo": "Trapézio",
+"secundarios": [],
+"equipamento": "Halteres",
+"imagens": 2
+},
+{
+"id": "Barbell_Bench_Press_-_Medium_Grip",
+"nome": "Supino reto com barra",
+"grupo": "Peito",
+"secundarios": [
+"Ombros",
+"Tríceps"
+],
+"equipamento": "Barra",
+"imagens": 2
+},
+{
+"id": "Dumbbell_Bench_Press",
+"nome": "Supino reto com halteres",
+"grupo": "Peito",
+"secundarios": [
+"Ombros",
+"Tríceps"
+],
+"equipamento": "Halteres",
+"imagens": 2
+},
+{
+"id": "Incline_Dumbbell_Press",
+"nome": "Supino inclinado com halteres",
+"grupo": "Peito",
+"secundarios": [
+"Ombros",
+"Tríceps"
+],
+"equipamento": "Halteres",
+"imagens": 2
+},
+{
+"id": "Barbell_Incline_Bench_Press_-_Medium_Grip",
+"nome": "Supino inclinado com barra",
+"grupo": "Peito",
+"secundarios": [
+"Ombros",
+"Tríceps"
+],
+"equipamento": "Barra",
+"imagens": 2
+},
+{
+"id": "Decline_Barbell_Bench_Press",
+"nome": "Supino declinado",
+"grupo": "Peito",
+"secundarios": [
+"Ombros",
+"Tríceps"
+],
+"equipamento": "Barra",
+"imagens": 2
+},
+{
+"id": "Smith_Machine_Bench_Press",
+"nome": "Supino no Smith",
+"grupo": "Peito",
+"secundarios": [
+"Ombros",
+"Tríceps"
+],
+"equipamento": "Máquina",
+"imagens": 2
+},
+{
+"id": "Butterfly",
+"nome": "Peck deck / voador",
+"grupo": "Peito",
+"secundarios": [],
+"equipamento": "Máquina",
+"imagens": 2
+},
+{
+"id": "Cable_Crossover",
+"nome": "Crossover",
+"grupo": "Peito",
+"secundarios": [
+"Ombros"
+],
+"equipamento": "Cabo/polia",
+"imagens": 2
+},
+{
+"id": "Dumbbell_Flyes",
+"nome": "Crucifixo com halteres",
+"grupo": "Peito",
+"secundarios": [],
+"equipamento": "Halteres",
+"imagens": 2
+},
+{
+"id": "Incline_Dumbbell_Flyes",
+"nome": "Crucifixo inclinado",
+"grupo": "Peito",
+"secundarios": [
+"Ombros"
+],
+"equipamento": "Halteres",
+"imagens": 2
+},
+{
+"id": "Dips_-_Chest_Version",
+"nome": "Paralelas (mergulho)",
+"grupo": "Peito",
+"secundarios": [
+"Ombros",
+"Tríceps"
+],
+"equipamento": "Outro",
+"imagens": 2
+},
+{
+"id": "Pushups",
+"nome": "Flexão de braço",
+"grupo": "Peito",
+"secundarios": [
+"Ombros",
+"Tríceps"
+],
+"equipamento": "Peso do corpo",
+"imagens": 2
+},
+{
+"id": "Machine_Bench_Press",
+"nome": "Supino máquina",
+"grupo": "Peito",
+"secundarios": [
+"Ombros",
+"Tríceps"
+],
+"equipamento": "Máquina",
+"imagens": 2
+},
+{
+"id": "Seated_Dumbbell_Press",
+"nome": "Desenvolvimento com halteres",
+"grupo": "Ombros",
+"secundarios": [
+"Tríceps"
+],
+"equipamento": "Halteres",
+"imagens": 2
+},
+{
+"id": "Standing_Military_Press",
+"nome": "Desenvolvimento militar",
+"grupo": "Ombros",
+"secundarios": [
+"Tríceps"
+],
+"equipamento": "Barra",
+"imagens": 2
+},
+{
+"id": "Machine_Shoulder_Military_Press",
+"nome": "Desenvolvimento máquina",
+"grupo": "Ombros",
+"secundarios": [
+"Tríceps"
+],
+"equipamento": "Máquina",
+"imagens": 2
+},
+{
+"id": "Arnold_Dumbbell_Press",
+"nome": "Desenvolvimento Arnold",
+"grupo": "Ombros",
+"secundarios": [
+"Tríceps"
+],
+"equipamento": "Halteres",
+"imagens": 2
+},
+{
+"id": "Side_Lateral_Raise",
+"nome": "Elevação lateral",
+"grupo": "Ombros",
+"secundarios": [],
+"equipamento": "Halteres",
+"imagens": 2
+},
+{
+"id": "Seated_Side_Lateral_Raise",
+"nome": "Elevação lateral sentado",
+"grupo": "Ombros",
+"secundarios": [],
+"equipamento": "Halteres",
+"imagens": 2
+},
+{
+"id": "Front_Dumbbell_Raise",
+"nome": "Elevação frontal",
+"grupo": "Ombros",
+"secundarios": [],
+"equipamento": "Halteres",
+"imagens": 2
+},
+{
+"id": "Reverse_Flyes",
+"nome": "Crucifixo inverso",
+"grupo": "Ombros",
+"secundarios": [],
+"equipamento": "Halteres",
+"imagens": 2
+},
+{
+"id": "Reverse_Machine_Flyes",
+"nome": "Crucifixo inverso na máquina",
+"grupo": "Ombros",
+"secundarios": [],
+"equipamento": "Máquina",
+"imagens": 2
+},
+{
+"id": "Face_Pull",
+"nome": "Face pull",
+"grupo": "Ombros",
+"secundarios": [
+"Costas"
+],
+"equipamento": "Cabo/polia",
+"imagens": 2
+},
+{
+"id": "Upright_Barbell_Row",
+"nome": "Remada alta",
+"grupo": "Ombros",
+"secundarios": [
+"Trapézio"
+],
+"equipamento": "Barra",
+"imagens": 2
+},
+{
+"id": "Barbell_Curl",
+"nome": "Rosca direta",
+"grupo": "Bíceps",
+"secundarios": [
+"Antebraço"
+],
+"equipamento": "Barra",
+"imagens": 2
+},
+{
+"id": "Dumbbell_Bicep_Curl",
+"nome": "Rosca alternada",
+"grupo": "Bíceps",
+"secundarios": [
+"Antebraço"
+],
+"equipamento": "Halteres",
+"imagens": 2
+},
+{
+"id": "Hammer_Curls",
+"nome": "Rosca martelo",
+"grupo": "Bíceps",
+"secundarios": [],
+"equipamento": "Halteres",
+"imagens": 2
+},
+{
+"id": "Preacher_Curl",
+"nome": "Rosca Scott",
+"grupo": "Bíceps",
+"secundarios": [],
+"equipamento": "Barra",
+"imagens": 2
+},
+{
+"id": "Incline_Dumbbell_Curl",
+"nome": "Rosca inclinada",
+"grupo": "Bíceps",
+"secundarios": [],
+"equipamento": "Halteres",
+"imagens": 2
+},
+{
+"id": "Concentration_Curls",
+"nome": "Rosca concentrada",
+"grupo": "Bíceps",
+"secundarios": [
+"Antebraço"
+],
+"equipamento": "Halteres",
+"imagens": 2
+},
+{
+"id": "Standing_Biceps_Cable_Curl",
+"nome": "Rosca no cabo",
+"grupo": "Bíceps",
+"secundarios": [],
+"equipamento": "Cabo/polia",
+"imagens": 2
+},
+{
+"id": "Triceps_Pushdown_-_Rope_Attachment",
+"nome": "Tríceps corda",
+"grupo": "Tríceps",
+"secundarios": [],
+"equipamento": "Cabo/polia",
+"imagens": 2
+},
+{
+"id": "Triceps_Pushdown",
+"nome": "Tríceps pulley (barra)",
+"grupo": "Tríceps",
+"secundarios": [],
+"equipamento": "Cabo/polia",
+"imagens": 2
+},
+{
+"id": "Lying_Triceps_Press",
+"nome": "Tríceps testa",
+"grupo": "Tríceps",
+"secundarios": [],
+"equipamento": "Barra W",
+"imagens": 2
+},
+{
+"id": "Cable_Rope_Overhead_Triceps_Extension",
+"nome": "Tríceps francês na corda",
+"grupo": "Tríceps",
+"secundarios": [],
+"equipamento": "Cabo/polia",
+"imagens": 2
+},
+{
+"id": "Close-Grip_Barbell_Bench_Press",
+"nome": "Supino fechado",
+"grupo": "Tríceps",
+"secundarios": [
+"Ombros",
+"Peito"
+],
+"equipamento": "Barra",
+"imagens": 2
+},
+{
+"id": "Bench_Dips",
+"nome": "Mergulho no banco",
+"grupo": "Tríceps",
+"secundarios": [
+"Ombros",
+"Peito"
+],
+"equipamento": "Peso do corpo",
+"imagens": 2
+},
+{
+"id": "Tricep_Dumbbell_Kickback",
+"nome": "Tríceps coice",
+"grupo": "Tríceps",
+"secundarios": [],
+"equipamento": "Halteres",
+"imagens": 2
+},
+{
+"id": "Palms-Up_Barbell_Wrist_Curl_Over_A_Bench",
+"nome": "Rosca de punho",
+"grupo": "Antebraço",
+"secundarios": [],
+"equipamento": "Barra",
+"imagens": 2
+},
+{
+"id": "Farmers_Walk",
+"nome": "Caminhada do fazendeiro",
+"grupo": "Antebraço",
+"secundarios": [
+"Abdômen",
+"Glúteos",
+"Lombar",
+"Posterior de coxa",
+"Quadríceps",
+"Trapézio"
+],
+"equipamento": "Outro",
+"imagens": 2
+},
+{
+"id": "Plank",
+"nome": "Prancha",
+"grupo": "Abdômen",
+"secundarios": [],
+"equipamento": "Peso do corpo",
+"imagens": 2
+},
+{
+"id": "Hanging_Leg_Raise",
+"nome": "Elevação de pernas na barra",
+"grupo": "Abdômen",
+"secundarios": [],
+"equipamento": "Peso do corpo",
+"imagens": 2
+},
+{
+"id": "Cable_Crunch",
+"nome": "Abdominal no cabo (ajoelhado)",
+"grupo": "Abdômen",
+"secundarios": [],
+"equipamento": "Cabo/polia",
+"imagens": 2
+},
+{
+"id": "Crunches",
+"nome": "Abdominal supra",
+"grupo": "Abdômen",
+"secundarios": [],
+"equipamento": "Peso do corpo",
+"imagens": 2
+},
+{
+"id": "Ab_Roller",
+"nome": "Roda abdominal",
+"grupo": "Abdômen",
+"secundarios": [
+"Ombros"
+],
+"equipamento": "Outro",
+"imagens": 2
+},
+{
+"id": "Russian_Twist",
+"nome": "Giro russo",
+"grupo": "Abdômen",
+"secundarios": [
+"Lombar"
+],
+"equipamento": "Peso do corpo",
+"imagens": 2
+},
+{
+"id": "Pallof_Press",
+"nome": "Pallof press",
+"grupo": "Abdômen",
+"secundarios": [
+"Ombros",
+"Peito",
+"Tríceps"
+],
+"equipamento": "Cabo/polia",
+"imagens": 2
+},
+{
+"id": "Reverse_Crunch",
+"nome": "Abdominal infra",
+"grupo": "Abdômen",
+"secundarios": [],
+"equipamento": "Peso do corpo",
+"imagens": 2
+},
+{
+"id": "Rowing_Stationary",
+"nome": "Remo ergômetro",
+"grupo": "Cardio",
+"secundarios": [
+"Bíceps",
+"Costas",
+"Glúteos",
+"Lombar",
+"Panturrilha",
+"Posterior de coxa",
+"Quadríceps"
+],
+"equipamento": "Máquina",
+"imagens": 2
+},
+{
+"id": "Bicycling_Stationary",
+"nome": "Bicicleta ergométrica",
+"grupo": "Cardio",
+"secundarios": [
+"Glúteos",
+"Panturrilha",
+"Posterior de coxa",
+"Quadríceps"
+],
+"equipamento": "Máquina",
+"imagens": 2
+},
+{
+"id": "Jogging_Treadmill",
+"nome": "Esteira",
+"grupo": "Cardio",
+"secundarios": [
+"Glúteos",
+"Posterior de coxa",
+"Quadríceps"
+],
+"equipamento": "Máquina",
+"imagens": 2
+},
+{
+"id": "Elliptical_Trainer",
+"nome": "Elíptico",
+"grupo": "Cardio",
+"secundarios": [
+"Glúteos",
+"Panturrilha",
+"Posterior de coxa",
+"Quadríceps"
+],
+"equipamento": "Máquina",
+"imagens": 2
+}
+]

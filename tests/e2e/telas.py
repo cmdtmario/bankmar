@@ -152,6 +152,18 @@ DADOS.update({
 import math
 _VAR = {"PETR4": 0.018, "ITSA4": -0.006, "HGLG11": -0.011, "MXRF11": 0.003, "BOVA11": 0.009, "WEGE3": -0.024, "IBOV": 0.0072, "DOLAR": -0.0041, "EURO": 0.0012}
 _BASE = {k: pr for k, c, n, q, pr, inst in _POS} | {"IBOV": 158200.0, "DOLAR": 5.42, "EURO": 6.21}
+# treino: ficha de hoje e de quarta, uma sessão anterior
+_DIA = HOJE.isoweekday() % 7
+DADOS.update({
+    "tr_fichas": [{"id": "f1", "nome": "Pernas", "dia_semana": _DIA, "tipo": "musculacao", "ordem": 0, "obs": "Aqueça antes."},
+                  {"id": "f2", "nome": "Remo", "dia_semana": (_DIA + 1) % 7, "tipo": "cardio", "ordem": 1, "obs": None}],
+    "tr_itens": [{"id": "it1", "ficha_id": "f1", "exercicio": "Barbell_Squat", "ordem": 0, "series": 3, "reps": "6-10", "carga": 60, "descanso_seg": 90, "obs": None},
+                 {"id": "it2", "ficha_id": "f1", "exercicio": "Leg_Extensions", "ordem": 1, "series": 3, "reps": "12-15", "carga": None, "descanso_seg": 60, "obs": None},
+                 {"id": "it3", "ficha_id": "f2", "exercicio": "Rowing_Stationary", "ordem": 0, "series": 1, "reps": "30-40 min", "carga": None, "descanso_seg": 0, "obs": None}],
+    "tr_sessoes": [{"id": "ss1", "ficha_id": "f1", "nome": "Pernas", "data": (HOJE - timedelta(days=7)).isoformat(), "inicio": None, "fim": None, "duracao_min": 58, "distancia_m": None, "obs": None}],
+    "tr_series": [{"sessao_id": "ss1", "exercicio": "Barbell_Squat", "serie": n, "reps": 8, "carga": 57.5} for n in (1, 2, 3)],
+    "tr_exercicios_custom": [],
+})
 DADOS["inv_cotacoes"] = [{"codigo": k, "data": (HOJE - timedelta(days=d)).isoformat(), "preco": round(v * (1 + 0.08 * math.sin(d / 23 + len(k)) - 0.0003 * d), 2)}
                          for k, v in _BASE.items() for d in range(1, 400) if (HOJE - timedelta(days=d)).weekday() < 5]
 DADOS["inv_cotacoes_recentes"] = [{"codigo": k, "data": HOJE.isoformat(), "preco": v, "anterior": round(v / (1 + _VAR[k]), 4), "atualizado_em": HOJE.isoformat() + "T13:30:00Z", "data_anterior": None} for k, v in _BASE.items()]
@@ -314,6 +326,36 @@ def main():
             assert pg.get_by_role("heading", name="Mês a mês").is_visible(), "extrato mês a mês da pessoa"
             assert pg.get_by_text("De meses anteriores").is_visible()
             pg.screenshot(path=str(SAIDA / f"{nome_tam}-74-pessoa-extrato.png"), full_page=True)
+            # benefícios: treino da semana, ficha, execução com descanso
+            pg.goto(BASE + "/beneficios")
+            pg.wait_for_load_state("networkidle")
+            assert pg.locator(".semana li.hoje").get_by_text("Pernas").is_visible(), "ficha do dia na semana"
+            assert pg.get_by_role("heading", name="Séries por grupo na semana").is_visible()
+            pg.screenshot(path=str(SAIDA / f"{nome_tam}-80-treino-semana.png"), full_page=True)
+            pg.locator(".semana li.hoje").get_by_text("Pernas").click()
+            assert pg.get_by_text("Agachamento livre").is_visible(), "exercício da ficha"
+            assert pg.locator(".itens-ficha .demo img").first.get_attribute("src").endswith("/0.webp"), "demonstração"
+            pg.get_by_role("button", name="Editar Agachamento livre").click()
+            assert pg.get_by_role("button", name="Mais uma série").is_visible()
+            pg.keyboard.press("Escape")
+            pg.wait_for_timeout(300)
+            pg.get_by_role("button", name="Adicionar exercício").click()
+            pg.get_by_role("dialog").locator(".chips-grupos").get_by_role("button", name="Ombros", exact=True).click()
+            assert pg.get_by_role("dialog").get_by_text("Elevação lateral").first.is_visible(), "catálogo por grupo"
+            pg.keyboard.press("Escape")
+            pg.wait_for_timeout(300)
+            pg.screenshot(path=str(SAIDA / f"{nome_tam}-81-treino-ficha.png"), full_page=True)
+            pg.get_by_role("button", name="Treinar agora").click()
+            assert pg.get_by_text("última vez").first.is_visible(), "mostra a última execução"
+            assert pg.get_by_label("Carga da série 1").first.input_value() == "60", "carga pré-preenchida"
+            pg.get_by_role("button", name="Série 1 feita").first.click()
+            assert pg.get_by_role("timer").is_visible(), "descanso cronometrado"
+            pg.screenshot(path=str(SAIDA / f"{nome_tam}-82-treino-execucao.png"))
+            pg.get_by_role("button", name="Pular").click()
+            pg.get_by_role("button", name="Concluir treino").click()
+            pg.wait_for_timeout(800)
+            assert pg.get_by_text("Treino salvo").is_visible(), "treino salvo: " + (pg.locator(".erro").first.inner_text() if pg.locator(".erro").count() else pg.locator("main").inner_text()[:300])
+            assert pg.get_by_text("Últimos 7 dias").is_visible()
             # faturas: lançamento manual criado sem querer pode ser removido; motivo de não confirmar aparece
             pg.goto(BASE + "/faturas")
             pg.wait_for_load_state("networkidle")

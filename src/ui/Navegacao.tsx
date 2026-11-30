@@ -3,8 +3,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  CalendarDays, CreditCard, Home, Landmark, LineChart, Menu, PieChart, Plane, Receipt, Settings, Users, Wallet, X,
-} from 'lucide-react';
+  CalendarDays, CreditCard, Home, Landmark, LineChart, Menu, PieChart, Plane, Receipt, Settings, Users, Wallet, X, Dumbbell } from 'lucide-react';
 
 type Item = { to: string; rotulo: string; icone: ReactNode; fim?: boolean };
 export const SECOES: { titulo: string; itens: Item[] }[] = [
@@ -24,6 +23,7 @@ export const SECOES: { titulo: string; itens: Item[] }[] = [
     { to: '/categorias', rotulo: 'Gastos por categoria', icone: <PieChart size={19} /> },
     { to: '/ir', rotulo: 'Imposto de Renda', icone: <Landmark size={19} /> },
   ] },
+  { titulo: 'Benefícios', itens: [{ to: '/beneficios', rotulo: 'Treino', icone: <Dumbbell size={19} /> }] },
   { titulo: '', itens: [{ to: '/mais', rotulo: 'Ajustes e importações', icone: <Settings size={19} /> }] },
 ];
 
