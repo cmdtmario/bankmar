@@ -43,7 +43,7 @@ export const parametrosDe = (c: ConfigIr): Parametros => ({ ...PARAMETROS_PADRAO
 export const codigosDe = (c: ConfigIr) => ({ ...CODIGOS_PADRAO, ...c.codigos });
 
 export async function salvarMensal(m: Partial<Mensal> & { competencia: string }) {
-  ok(await supabase.from('ir_mensal').upsert(m, { onConflict: 'user_id,competencia' }));
+  ok(await supabase.from('ir_mensal').upsert({ vinculo: 'SEST', ...m }, { onConflict: 'user_id,competencia,vinculo' }));
 }
 export async function salvarPrevidencia(p: Previdencia) {
   ok(await supabase.from('ir_previdencia').upsert(p, { onConflict: 'user_id,competencia,plano' }));
@@ -59,7 +59,7 @@ export async function marcarConferencia(ano: number, item: string, situacao: Con
 
 /** RF-93: grava a aba IRRF (substitui os meses e planos que vierem na planilha). */
 export async function importarIrrf(r: { mensal: Mensal[]; previdencia: Previdencia[] }, arquivo: string) {
-  for (let i = 0; i < r.mensal.length; i += 100) ok(await supabase.from('ir_mensal').upsert(r.mensal.slice(i, i + 100), { onConflict: 'user_id,competencia' }));
+  for (let i = 0; i < r.mensal.length; i += 100) ok(await supabase.from('ir_mensal').upsert(r.mensal.slice(i, i + 100).map((m) => ({ vinculo: 'SEST', ...m })), { onConflict: 'user_id,competencia,vinculo' }));
   // Planos que já vêm das contas do Mês não são sobrescritos pela planilha (a conta é a fonte).
   const daConta = new Set((ok(await supabase.from('ir_previdencia').select('competencia, plano').eq('origem', 'conta')) as { competencia: string; plano: string }[]).map((x) => `${x.competencia}|${x.plano}`));
   const prev = r.previdencia.map((p) => ({ ...p, plano: normPlano(p.plano) })).filter((p) => !daConta.has(`${p.competencia}|${p.plano}`));

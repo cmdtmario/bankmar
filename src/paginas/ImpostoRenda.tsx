@@ -188,13 +188,15 @@ function MesAMes({ d, ano, onMudou }: { d: DadosIr; ano: number; onMudou: () => 
       <p className="sub">Digite os valores do contracheque de cada mês. O líquido (com férias e 13º) vira a renda do Mês em que o dinheiro entrou, e as contas de previdência do Mês entram aqui sozinhas.</p>
       <ul className="razao">
         {meses.map((m) => {
-          const x = d.mensal.find((k) => k.competencia === m);
+          const rows = d.mensal.filter((k) => k.competencia === m);
+          const sm = (f: (k: Mensal) => number | null | undefined) => rows.reduce((a, k) => a + (Number(f(k)) || 0), 0);
+          const x = rows.length ? true : null;
           const prev = d.previdencia.filter((p) => p.competencia === m).reduce((s, p) => s + p.valor, 0);
           return (
             <li key={m}><button className="razao-linha" onClick={() => setAberto(m)}>
               <span className="razao-cod">{nomeMes(m)}</span>
-              <span className="razao-valor num">{x ? brl((x.salario_liquido ?? 0) + (x.ferias_terco ?? 0)) : <span className="sub">—</span>}</span>
-              <span className="razao-det">{x ? `IR ${brl((x.ir_folha ?? 0) + (x.ir_ferias ?? 0) + (x.ir_vinculo_unico ?? 0))} · INSS ${brl((x.inss_folha ?? 0) + (x.inss_ferias ?? 0))}` : 'sem lançamento'}</span>
+              <span className="razao-valor num">{x ? brl(sm((k) => k.salario_liquido) + sm((k) => k.ferias_terco) + sm((k) => k.decimo_terceiro)) : <span className="sub">—</span>}</span>
+              <span className="razao-det">{x ? `${rows.length > 1 ? `${rows.map((k) => k.vinculo).join(' + ')} · ` : ''}IR ${brl(sm((k) => k.ir_folha) + sm((k) => k.ir_ferias) + sm((k) => k.ir_vinculo_unico))} · INSS ${brl(sm((k) => k.inss_folha) + sm((k) => k.inss_ferias))}` : 'sem lançamento'}</span>
               <span className="razao-var num sub">{prev ? `previdência ${brl(prev)}` : ''}</span>
             </button></li>
           );
@@ -205,21 +207,38 @@ function MesAMes({ d, ano, onMudou }: { d: DadosIr; ano: number; onMudou: () => 
   );
 }
 
+const VINCULOS_PADRAO = ['SEST', 'SENAT'];
 function EditarMes({ d, comp, onFechar, onSalvo }: { d: DadosIr; comp: string; onFechar: () => void; onSalvo: () => void }) {
-  const x = d.mensal.find((k) => k.competencia === comp);
-  const [v, setV] = useState<Record<string, string>>({ ...Object.fromEntries(CAMPOS.map(([k]) => [k, x?.[k] != null ? String(x[k]).replace('.', ',') : ''])), recebido_em: x?.recebido_em ?? '' });
-  const [obs, setObs] = useState(x?.obs_medico ?? '');
+  const rows = d.mensal.filter((k) => k.competencia === comp);
+  // Vínculos: os já usados no ano + SEST e SENAT (dá para incluir outro).
+  const [vinculos, setVinculos] = useState(() => [...new Set([...VINCULOS_PADRAO, ...d.mensal.map((k) => k.vinculo ?? 'SEST')])]);
+  const inicial = (vn: string) => { const x = rows.find((k) => (k.vinculo ?? 'SEST') === vn); return Object.fromEntries(CAMPOS.map(([k]) => [k, x?.[k] != null ? String(x[k]).replace('.', ',') : ''])); };
+  const [v, setV] = useState<Record<string, Record<string, string>>>(() => Object.fromEntries(vinculos.map((vn) => [vn, inicial(vn)])));
+  const [recebido, setRecebido] = useState(rows.find((k) => k.recebido_em)?.recebido_em ?? '');
+  const [obs, setObs] = useState(rows.find((k) => k.obs_medico)?.obs_medico ?? '');
+  const [novoVinculo, setNovoVinculo] = useState('');
   const [plano, setPlano] = useState({ nome: '', tipo: 'PGBL' as 'PGBL' | 'VGBL', valor: '' });
   const planos = d.previdencia.filter((p) => p.competencia === comp);
   const conhecidos = [...new Set(d.previdencia.map((p) => p.plano))];
   const { erro, ocupado, rodar } = useAcao();
+  const total = (k: string) => vinculos.reduce((a, vn) => a + (numeroDe(v[vn]?.[k] ?? '') ?? 0), 0);
   return (
-    <Modal titulo={nomeMes(comp)} onFechar={onFechar}>
+    <Modal titulo={nomeMes(comp)} onFechar={onFechar} protegido>
+      <div className="razao-tabela"><table className="tabela-vinculos">
+        <thead><tr><th>Contracheque</th>{vinculos.map((vn) => <th key={vn} className="num">{vn}</th>)}<th className="num">Total</th></tr></thead>
+        <tbody>{CAMPOS.map(([k, t]) => (
+          <tr key={k}><td>{t}</td>
+            {vinculos.map((vn) => <td key={vn}><input inputMode="decimal" aria-label={`${t} — ${vn}`} value={v[vn]?.[k] ?? ''} onChange={(e) => setV({ ...v, [vn]: { ...v[vn], [k]: e.target.value } })} /></td>)}
+            <td className="num">{total(k) ? brl(total(k)) : <span className="sub">—</span>}</td></tr>
+        ))}</tbody>
+      </table></div>
       <div className="campos">
-        {CAMPOS.map(([k, t]) => <label key={k}>{t}<input inputMode="decimal" value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} /></label>)}
-        <label>Recebido em<input type="date" value={v.recebido_em ?? ''} onChange={(e) => setV({ ...v, recebido_em: e.target.value })} /></label>
+        <label>Novo vínculo<span className="linha" style={{ gap: 6 }}><input value={novoVinculo} onChange={(e) => setNovoVinculo(e.target.value)} placeholder="Ex.: Consultoria" maxLength={40} />
+          <button type="button" onClick={() => { const n = novoVinculo.trim(); if (n && !vinculos.includes(n)) { setVinculos([...vinculos, n]); setV({ ...v, [n]: inicial(n) }); } setNovoVinculo(''); }}>Incluir</button></span></label>
+        <label>Recebido em<input type="date" value={recebido} onChange={(e) => setRecebido(e.target.value)} /></label>
         <label className="campo-largo">Observação das despesas médicas<input value={obs} maxLength={200} onChange={(e) => setObs(e.target.value)} /></label>
       </div>
+      <p className="sub">O líquido de todos os vínculos (salário + férias + 13º) é somado na renda do Mês.</p>
       <h3 className="inspetor-sec">Previdência neste mês</h3>
       <ul className="onde-lista">{planos.map((p) => <li key={p.id}><span>{p.plano}</span><span className="sub">{p.tipo}{p.origem === 'conta' ? ' · da conta do Mês' : ''}</span><span className="num">{brl(p.valor)} {p.origem === 'conta' ? <Link to="/mes" className="link-acao">Alterar no Mês</Link> : <button className="link-acao" onClick={() => rodar(async () => { await removerPrevidencia(p.id); onSalvo(); })}>Remover</button>}</span></li>)}</ul>
       <p className="sub">Contas de previdência do Mês entram aqui sozinhas. Lance à mão só o que não é conta (ex.: desconto em folha).</p>
@@ -230,9 +249,14 @@ function EditarMes({ d, comp, onFechar, onSalvo }: { d: DadosIr; comp: string; o
       </div>
       <Erro msg={erro} />
       <button className="pri" disabled={ocupado} onClick={() => rodar(async () => {
-        const dados: Partial<Mensal> & { competencia: string } = { competencia: comp, obs_medico: obs.trim() || null, recebido_em: v.recebido_em || null };
-        for (const [k] of CAMPOS) (dados as Record<string, unknown>)[k] = numeroDe(v[k]);
-        await salvarMensal(dados);
+        let primeiro = true;
+        for (const vn of vinculos) {
+          const vals = Object.fromEntries(CAMPOS.map(([k]) => [k, numeroDe(v[vn]?.[k] ?? '')]));
+          const existe = rows.some((k) => (k.vinculo ?? 'SEST') === vn);
+          if (!existe && Object.values(vals).every((x) => x == null)) continue;
+          await salvarMensal({ competencia: comp, vinculo: vn, ...vals, recebido_em: recebido || null, obs_medico: primeiro ? obs.trim() || null : null } as Partial<Mensal> & { competencia: string });
+          primeiro = false;
+        }
         const val = numeroDe(plano.valor);
         if (plano.nome.trim() && val != null) await salvarPrevidencia({ competencia: comp, plano: plano.nome.trim(), tipo: plano.tipo, valor: val });
         onSalvo();

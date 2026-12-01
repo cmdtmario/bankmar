@@ -108,3 +108,14 @@ describe('Teto do PGBL', () => {
     expect([t.base, t.baseEstimada, t.teto]).toEqual([245000, true, 29400]);
   });
 });
+
+describe('Dois vínculos (SEST e SENAT)', () => {
+  const m = (mes: number, vinculo: string, liq: number) => ({ competencia: `2026-${String(mes).padStart(2, '0')}-01`, vinculo, recebido_em: null, salario_liquido: liq, ferias_terco: null, inss_folha: 0, inss_ferias: null, ir_folha: 0, ir_ferias: null, ir_vinculo_unico: null, plano_saude: null, odontologico: null, ensino: null, medico_fora: null, obs_medico: null });
+  it('a média mensal do teto soma os vínculos do mês', () => {
+    const t = tetoPgbl([m(1, 'SEST', 10000), m(1, 'SENAT', 5000)], [], null, 2026, '2026-02-10');
+    expect(t.base).toBe(180000);
+  });
+  it('o resumo anual soma os dois', () => {
+    expect(resumoAnual([m(1, 'SEST', 10000), m(1, 'SENAT', 5000)], [], null).liquido).toBe(15000);
+  });
+});

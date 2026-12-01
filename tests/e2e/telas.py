@@ -359,6 +359,7 @@ def main():
             # faturas: lançamento manual criado sem querer pode ser removido; motivo de não confirmar aparece
             pg.goto(BASE + "/faturas")
             pg.wait_for_load_state("networkidle")
+            assert pg.get_by_text("Importar fatura (PDF) — descubro o cartão").is_visible(), "importação com detecção do cartão"
             pg.get_by_role("button", name="Não achou um cartão?").click()
             assert pg.locator(".desativados").get_by_text("Cartão Antigo").is_visible(), "cartão desativado listado nas faturas"
             assert pg.locator(".desativados").get_by_role("button", name="Reativar").is_visible()
@@ -376,7 +377,11 @@ def main():
             dlg.get_by_role("button", name="Remover lançamento manual").click()
             assert dlg.get_by_role("button", name="Remover lançamento manual").count() == 0, "linha removida"
             pg.screenshot(path=str(SAIDA / f"{nome_tam}-73-revisao-motivos.png"))
+            pg.mouse.click(5, 300)
+            assert dlg.is_visible(), "clique fora não fecha a revisão"
             pg.keyboard.press("Escape")
+            assert pg.get_by_text("Fechar e perder o que você editou aqui?").is_visible(), "pede confirmação antes de descartar"
+            pg.get_by_role("button", name="Fechar sem salvar").click()
             pg.wait_for_timeout(400)
             # cartões: detalhe com isenção, VIP e benefícios alterados
             pg.goto(BASE + "/cartoes")
@@ -425,6 +430,16 @@ def main():
                 assert not pg.locator(".erro").count(), f"IR {aba}: erro na tela"
                 assert pg.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"), f"IR {aba}: rolagem horizontal em {nome_tam}"
                 pg.screenshot(path=str(SAIDA / f"{nome_tam}-6{n}-ir-{n}.png"), full_page=True)
+            # mês do IR com dois vínculos (SEST e SENAT) e total
+            pg.get_by_role("tab", name="Mês a mês").click()
+            pg.locator(".razao-linha").first.click()
+            dlg = pg.get_by_role("dialog")
+            assert dlg.get_by_role("columnheader", name="SENAT").is_visible(), "coluna do segundo vínculo"
+            dlg.get_by_label("Salário líquido — SENAT").fill("5.000,00")
+            assert dlg.get_by_text("R$ 17.000,00").first.is_visible(), "total soma os vínculos"
+            pg.screenshot(path=str(SAIDA / f"{nome_tam}-66-ir-vinculos.png"))
+            pg.keyboard.press("Escape")
+            pg.get_by_role("button", name="Fechar sem salvar").click()
             # link público
             pg2 = nav.new_context(viewport={"width": w, "height": h}, reduced_motion="reduce").new_page()
             pg2.context.route("https://demo.supabase.co/**", responder)

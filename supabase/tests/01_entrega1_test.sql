@@ -268,3 +268,14 @@ update mil_programas set ativo = false where nome = 'Latam Pass';
 select pg_temp.ok((select bool_and(not programa_ativo) from mil_saldos where programa = 'Latam Pass'), 'programa desabilitado aparece marcado');
 reset role;
 select 'TODOS OS TESTES SQL PASSARAM' as resultado;
+
+-- IR com dois vínculos: a renda do mês soma os dois
+do $$
+declare u uuid := (select id from auth.users limit 1); r numeric;
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', u, 'aal', 'aal2')::text, true);
+  delete from public.ir_mensal where user_id = u and competencia = '2026-03-01';
+  insert into public.ir_mensal (user_id, competencia, vinculo, salario_liquido) values (u, '2026-03-01', 'SEST', 10000), (u, '2026-03-01', 'SENAT', 5000.50);
+  select renda into r from public.months where user_id = u and competencia = '2026-04-01';
+  if r <> 15000.50 then raise exception 'renda com dois vínculos deveria somar: %', r; end if;
+end $$;

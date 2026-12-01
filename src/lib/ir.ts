@@ -49,6 +49,8 @@ export interface Mensal {
   competencia: string; recebido_em: string | null; salario_liquido: number | null; ferias_terco: number | null; inss_folha: number | null; inss_ferias: number | null;
   ir_folha: number | null; ir_ferias: number | null; ir_vinculo_unico: number | null; plano_saude: number | null; odontologico: number | null; ensino: number | null;
   medico_fora: number | null; obs_medico: string | null; decimo_terceiro?: number | null;
+  /** Vínculo de trabalho (ex.: SEST, SENAT). Um mês pode ter uma linha por vínculo. */
+  vinculo?: string;
 }
 export interface Previdencia { competencia: string; plano: string; tipo: 'PGBL' | 'VGBL'; valor: number; origem?: 'manual' | 'conta'; bill_id?: string | null }
 
@@ -318,7 +320,8 @@ export function tetoPgbl(mensal: Mensal[], prev: Previdencia[], rendaInformada: 
   const extras = (m: Mensal) => n(m.ferias_terco) + n(m.decimo_terceiro) + n(m.inss_ferias) + n(m.ir_ferias);
   const comSalario = doAno.filter((m) => n(m.salario_liquido) > 0);
   const mesesLancados = new Set(comSalario.map((m) => m.competencia.slice(0, 7))).size;
-  const media = comSalario.length ? comSalario.reduce((s, m) => s + salario(m), 0) / comSalario.length : 0;
+  // média por mês (somando os vínculos do mês)
+  const media = mesesLancados ? comSalario.reduce((s, m) => s + salario(m), 0) / mesesLancados : 0;
   const estimada = r2(doAno.reduce((s, m) => s + salario(m) + extras(m), 0) + media * Math.max(0, 12 - mesesLancados));
   const base = rendaInformada ?? (estimada || null);
   const teto = base != null ? r2(base * p.limite_pgbl_pct / 100) : null;

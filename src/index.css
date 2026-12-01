@@ -531,3 +531,8 @@ label.check input { width: 20px; height: 20px; accent-color: var(--ouro); }
 .meta-item > span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .bloco-exercicio > .linha, .itens-ficha li { flex-wrap: nowrap; }
 .tabela-series td { vertical-align: middle; }
+.confirmar-fechar { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; position: sticky; top: 0; z-index: 3; }
+
+.tabela-vinculos td, .tabela-vinculos th { padding: 4px 6px; }
+.tabela-vinculos input { width: 100%; min-width: 92px; text-align: right; padding: 7px 8px; }
+.tabela-vinculos td:first-child { font-size: .86rem; white-space: nowrap; }

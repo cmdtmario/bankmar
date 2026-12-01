@@ -12,7 +12,7 @@ import type { Importacao } from './Faturas';
 // A descrição do banco (descricao_original) fica congelada; descricaoFinal é o lembrete amigável (vazio = usa a do banco).
 interface Linha extends LinhaPlanejada { manual: boolean; conferido: boolean; k: number }
 
-export function Revisao({ imp, onFechar, onConfirmada }: { imp: Importacao; onFechar: () => void; onConfirmada: (comp: string) => void }) {
+export function Revisao({ imp, onFechar, onConfirmada, onTrocarCartao }: { imp: Importacao; onFechar: () => void; onConfirmada: (comp: string) => void; onTrocarCartao?: (k: Importacao['cartao']) => void }) {
   const { c } = useCadastros();
   const [venc, setVenc] = useState(imp.lida.vencimento ?? '');
   const comp = venc ? competenciaDe(venc) : null;
@@ -89,8 +89,15 @@ export function Revisao({ imp, onFechar, onConfirmada }: { imp: Importacao; onFe
   const novaLinha = () => setLinhas((ls) => [...(ls ?? []), { data: null, descricao: '', descricao_original: '', descricaoFinal: '', parcelaAtual: null, parcelasTotal: null, valor: 0, category_id: null, split_rule: { tipo: 'mario' }, purchase_id: null, projecao_id: null, origemSugestao: 'nenhuma', manual: true, conferido: true, k: Date.now() }]);
 
   return (
-    <Modal titulo={`Revisão — ${imp.cartao.apelido}`} onFechar={onFechar}>
+    <Modal titulo={`Revisão — ${imp.cartao.apelido}`} onFechar={onFechar} protegido>
       {imp.avisos.map((a, i) => <div className="aviso" key={i}>{a}</div>)}
+      {onTrocarCartao && (
+        <label>Cartão{imp.lida.final4 ? ` (o PDF diz final ${imp.lida.final4})` : ''}
+          <select value={imp.cartao.id} onChange={(e) => { const k = c.cartoes.find((x) => x.id === e.target.value); if (k) onTrocarCartao(k); }}>
+            {c.cartoes.filter((k) => k.ativo || k.id === imp.cartao.id).map((k) => <option key={k.id} value={k.id}>{k.apelido}{k.final4 ? ` · final ${k.final4}` : ''}</option>)}
+          </select>
+        </label>
+      )}
       <div className="campos">
         <label>Vencimento<input type="date" value={venc} onChange={(e) => setVenc(e.target.value)} /></label>
         <label>Total para conferir ({imp.lida.origemTotal})<input inputMode="decimal" value={total} onChange={(e) => setTotal(e.target.value)} /></label>

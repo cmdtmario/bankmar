@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, FileUp, NotebookPen } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { supabase, ok } from '../lib/supabase';
 import type { Cartao, FaturaResumo } from '../lib/dados';
-import { lerFatura, LeitorError, type FaturaLida } from '../lib/faturas';
+import { lerFatura, LeitorError, type Emissor, type FaturaLida } from '../lib/faturas';
 import { senhasParaTentar, salvarSenha } from '../lib/senhasPdf';
 import { extrairItens } from '../lib/faturas/pdf';
 import { faturaDeTexto } from '../lib/faturas/texto';
@@ -56,20 +56,46 @@ export function Faturas() {
   const reativar = (id: string) => rodar(async () => { ok(await supabase.from('cards').update({ ativo: true, desativado_em: null }).eq('id', id)); await recarregar(); });
   const vencPadrao = (k: Cartao) => (k.dia_vencimento ? `${comp.slice(0, 8)}${String(k.dia_vencimento).padStart(2, '0')}` : null);
 
-  const importarPdf = (k: Cartao, arq: File) => rodar(async () => {
+  /** Detecta o banco pelo texto do PDF (para quando o cartão não foi escolhido). */
+  const emissorDoTexto = (t: string): Emissor => (/ita[uú]|personnalit/i.test(t) ? 'itau' : /caixa econ|\bcaixa\b/i.test(t) ? 'caixa' : 'outro');
+  const [escolher, setEscolher] = useState<{ lida: FaturaLida; arquivo: string; candidatos: Cartao[] } | null>(null);
+
+  /**
+   * Importa um PDF. Com `k`, o cartão foi escolhido na linha; sem `k`, o sistema descobre o cartão pelo final do PDF.
+   * Nos dois casos, se o final do PDF for de outro cartão cadastrado, a fatura vai para esse cartão (com aviso).
+   */
+  const importarPdf = (k: Cartao | null, arq: File) => rodar(async () => {
     try {
       let digitada: string | null = null;
-      const salvas = await senhasParaTentar(k.apelido);
+      const salvas = await senhasParaTentar(k?.apelido);
       const itens = await extrairItens(arq,
         async (errada) => window.prompt(errada ? 'Senha incorreta. Tente de novo:' : salvas.length ? 'Este PDF tem senha e nenhuma das senhas guardadas neste aparelho serviu. Digite a senha:' : 'Este PDF tem senha. Digite para abrir:'),
         salvas, (s) => { digitada = s; });
-      if (digitada && window.confirm(`Guardar esta senha neste aparelho para abrir as próximas faturas do ${k.apelido} sozinho?\n(Fica só neste navegador, cifrada; dá para apagar em Ajustes e importações.)`)) {
-        await salvarSenha(k.apelido, digitada).catch(() => {});
-      }
-      const lida = lerFatura(k.emissor, itens);
+      const texto = itens.map((i) => i.s).join(' ');
+      const ativos = c.cartoes.filter((x) => x.ativo);
+      let lida: FaturaLida;
+      const ler = (e: Emissor) => lerFatura(e, itens);
+      if (k) lida = ler(k.emissor);
+      else { try { lida = ler(emissorDoTexto(texto)); } catch (e) { if (!(e instanceof LeitorError)) throw e; lida = ler('outro'); } }
       const avisos: string[] = [];
-      if (k.final4 && lida.final4 && k.final4 !== lida.final4) avisos.push(`O PDF é do cartão final ${lida.final4}, mas o cadastro de “${k.apelido}” tem final ${k.final4}. Confira se escolheu o cartão certo.`);
-      setImportando({ cartao: k, lida, origem: 'pdf', arquivo: arq.name, avisos });
+      const doFinal = lida.final4 ? ativos.filter((x) => x.final4 === lida.final4) : [];
+      let alvo = k;
+      if (doFinal.length === 1 && doFinal[0].id !== k?.id) {
+        if (k) avisos.push(`Este PDF é do cartão final ${lida.final4}, que é o “${doFinal[0].apelido}” — não do “${k.apelido}”. Troquei para o cartão certo.`);
+        alvo = doFinal[0];
+        if (alvo.emissor !== (k?.emissor ?? alvo.emissor) || !k) { try { lida = ler(alvo.emissor); } catch { /* mantém a leitura anterior */ } }
+      } else if (k && k.final4 && lida.final4 && k.final4 !== lida.final4) {
+        avisos.push(`O PDF é do cartão final ${lida.final4}, mas o “${k.apelido}” tem final ${k.final4}. Se for um cartão adicional, tudo bem; senão, troque o cartão no topo.`);
+      }
+      if (digitada && window.confirm(`Guardar esta senha neste aparelho para abrir as próximas faturas${alvo ? ` do ${alvo.apelido}` : ''} sozinho?\n(Fica só neste navegador, cifrada; dá para apagar em Ajustes e importações.)`)) {
+        await salvarSenha(alvo?.apelido ?? 'Fatura', digitada).catch(() => {});
+      }
+      if (!alvo) {
+        const doBanco = ativos.filter((x) => x.emissor === emissorDoTexto(texto));
+        setEscolher({ lida, arquivo: arq.name, candidatos: doBanco.length ? doBanco : ativos });
+        return;
+      }
+      setImportando({ cartao: alvo, lida, origem: 'pdf', arquivo: arq.name, avisos });
     } catch (e) {
       // caso 1: nada é importado parcialmente
       if (e instanceof LeitorError) { setErro(`${e.message}\nNada foi importado. Você pode usar “Colar texto”.`); return; }
@@ -84,6 +110,10 @@ export function Faturas() {
         <h1>{nomeMes(comp)}</h1>
         <button onClick={() => setComp(somaMeses(comp, 1))} aria-label="Próximo mês" className="icone"><ChevronRight size={20} /></button>
       </div>
+      <label className="importar-auto">
+        <span className="botao-arquivo pri"><FileUp size={17} aria-hidden="true" /> Importar fatura (PDF) — descubro o cartão</span>
+        <input type="file" accept="application/pdf" style={{ width: 0, height: 0, opacity: 0 }} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importarPdf(null, f); }} />
+      </label>
       <Erro msg={erro} />
       {aviso && <div className="okmsg">{aviso}</div>}
       {!resumos ? <Carregando /> : !cartoes.length ? <p className="sub">Cadastre seus cartões em “Mais”.</p> : cartoes.map((k) => {
@@ -130,7 +160,18 @@ export function Faturas() {
         </section>
       )}
       {texto && <ColarTexto cartao={texto} venc={vencPadrao(texto)} onFechar={() => setTexto(null)} onPronto={(imp) => { setTexto(null); setImportando(imp); }} />}
-      {importando && <Revisao imp={importando} onFechar={() => setImportando(null)} onConfirmada={(c2) => { setImportando(null); setComp(c2); carregar(); }} />}
+      {importando && <Revisao key={importando.cartao.id} imp={importando} onFechar={() => setImportando(null)} onConfirmada={(c2) => { setImportando(null); setComp(c2); carregar(); }}
+        onTrocarCartao={(k) => setImportando({ ...importando, cartao: k, avisos: importando.avisos.filter((a) => !a.includes('final')) })} />}
+      {escolher && (
+        <Modal titulo="De qual cartão é esta fatura?" onFechar={() => setEscolher(null)}>
+          <p className="sub">{escolher.lida.final4 ? `O PDF é do cartão final ${escolher.lida.final4}, que não está em nenhum cartão cadastrado.` : 'Não achei o final do cartão no PDF.'} Escolha o cartão:</p>
+          <ul className="onde-lista">{escolher.candidatos.map((k) => (
+            <li key={k.id}><button className="linha-botao" onClick={() => { setImportando({ cartao: k, lida: escolher.lida, origem: 'pdf', arquivo: escolher.arquivo, avisos: [] }); setEscolher(null); }}>
+              <span className="com-logo"><Logo nome={k.apelido} sempre />{k.apelido}</span><span className="sub">{k.final4 ? `final ${k.final4}` : ''}</span>
+            </button></li>
+          ))}</ul>
+        </Modal>
+      )}
       {vendo && <Lancamentos cartao={vendo.cartao} invoiceId={vendo.invoice} onFechar={() => { setVendo(null); carregar(); }} />}
     </main>
   );

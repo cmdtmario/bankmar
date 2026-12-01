@@ -27,11 +27,13 @@ export function useCadastros() {
 export const Carregando = () => <p className="sub">Carregando…</p>;
 export const Erro = ({ msg }: { msg: string | null }) => (msg ? <div className="erro">{msg}</div> : null);
 
-export function Modal({ titulo, onFechar, children }: { titulo: string; onFechar: () => void; children: ReactNode }) {
-  // Esc fecha a janela (teclado); o foco vai para dentro dela ao abrir.
+export function Modal({ titulo, onFechar, children, protegido = false }: { titulo: string; onFechar: () => void; children: ReactNode; protegido?: boolean }) {
+  // Clique fora da janela não fecha (evita perder o que foi digitado). Esc e o X fecham;
+  // com `protegido`, pedem confirmação antes de descartar.
   const caixa = useRef<HTMLDivElement>(null);
-  const fechar = useRef(onFechar);
-  fechar.current = onFechar;
+  const [confirmar, setConfirmar] = useState(false);
+  const fechar = useRef(() => {});
+  fechar.current = () => (protegido ? setConfirmar(true) : onFechar());
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => { if (e.key === 'Escape') fechar.current(); };
     document.addEventListener('keydown', tecla);
@@ -39,10 +41,19 @@ export function Modal({ titulo, onFechar, children }: { titulo: string; onFechar
     return () => document.removeEventListener('keydown', tecla);
   }, []);
   return (
-    <motion.div className="modal-fundo" onClick={onFechar} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
-      <motion.div ref={caixa} tabIndex={-1} className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={titulo}
+    <motion.div className="modal-fundo" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
+      <motion.div ref={caixa} tabIndex={-1} className="modal" role="dialog" aria-modal="true" aria-label={titulo}
         initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ type: 'spring', stiffness: 420, damping: 36 }}>
-        <div className="linha entre"><h2 style={{ margin: 0 }}>{titulo}</h2><button className="icone" onClick={onFechar} aria-label="Fechar"><X size={18} /></button></div>
+        <div className="linha entre"><h2 style={{ margin: 0 }}>{titulo}</h2><button className="icone" onClick={() => fechar.current()} aria-label="Fechar"><X size={18} /></button></div>
+        {confirmar && (
+          <div className="aviso confirmar-fechar" role="alertdialog" aria-label="Descartar alterações?">
+            <span>Fechar e perder o que você editou aqui?</span>
+            <span className="linha" style={{ gap: 8 }}>
+              <button className="pri" onClick={() => setConfirmar(false)} autoFocus>Continuar editando</button>
+              <button onClick={onFechar}>Fechar sem salvar</button>
+            </span>
+          </div>
+        )}
         {children}
       </motion.div>
     </motion.div>
