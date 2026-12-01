@@ -376,6 +376,13 @@ def main():
             dlg.get_by_role("button", name="Remover lançamento manual").last.click()
             dlg.get_by_role("button", name="Remover lançamento manual").click()
             assert dlg.get_by_role("button", name="Remover lançamento manual").count() == 0, "linha removida"
+            # editar um lançamento marca como conferido
+            dlg.get_by_role("button", name="+ Lançamento manual").click()
+            ck = dlg.get_by_label("Conferido").last
+            ck.uncheck()
+            dlg.get_by_label("Lembrete").last.fill("pão")
+            assert ck.is_checked(), "editar marca conferido"
+            dlg.get_by_role("button", name="Remover lançamento manual").click()
             pg.screenshot(path=str(SAIDA / f"{nome_tam}-73-revisao-motivos.png"))
             pg.mouse.click(5, 300)
             assert dlg.is_visible(), "clique fora não fecha a revisão"

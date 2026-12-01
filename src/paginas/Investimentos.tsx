@@ -126,6 +126,7 @@ function FaixaMercado({ c, ind, vivo }: { c: Carteira; ind: Map<string, Indicado
           : `Pregão fechado · variação do último pregão${ultima ? ` · cotações de ${horaBR(ultima)}` : ''}`}
         {c.dataPosicao && ` · posição B3 de ${dataBR(c.dataPosicao)}`}
       </p>
+      {c.derivados.length > 0 && <p className="aviso" style={{ margin: '6px 0 0' }}>{c.derivados.length} ativo(s) montados pelas suas negociações{c.dataPosicao ? ` depois da posição de ${dataBR(c.dataPosicao)}` : ', porque ainda não há arquivo de Posição'}. Para conferir as quantidades, importe a <strong>Posição</strong> da B3 (Extratos → Posição).</p>}
     </section>
   );
 }
@@ -648,7 +649,7 @@ function Importar({ c, onImportado }: { c: Carteira; onImportado: () => void }) 
       try {
         const arq = lerArquivoB3(new Uint8Array(await f.arrayBuffer()));
         const r = await importarArquivoB3(arq, f.name);
-        msgs.push(`${f.name}: ${arq.tipo} — ${r.novas} nova(s) de ${r.total} linha(s)${r.dataRef ? `, posição de ${dataBR(r.dataRef)}` : ''}.`);
+        msgs.push(`${f.name}: ${({ negociacao: 'negociação', movimentacao: 'movimentação', posicao: 'posição', proventos: 'proventos a receber', recebidos: 'proventos recebidos (sem repetir os da Movimentação)' } as Record<string, string>)[arq.tipo] ?? arq.tipo} — ${r.novas} nova(s) de ${r.total} linha(s)${r.dataRef ? `, posição de ${dataBR(r.dataRef)}` : ''}.`);
       } catch (e) {
         msgs.push(`${f.name}: ${e instanceof ArquivoB3Error ? e.message : String(e)} Nada deste arquivo foi gravado.`);
       }
@@ -668,7 +669,7 @@ function Importar({ c, onImportado }: { c: Carteira; onImportado: () => void }) 
     <>
       <section className="card">
         <h2 style={{ marginTop: 0 }}><FileUp size={18} aria-hidden="true" /> Arquivos da B3</h2>
-        <p className="sub">Área do Investidor → Extratos: exporte <strong>Negociação</strong> e <strong>Movimentação</strong> (período mais longo possível), <strong>Posição</strong> e <strong>Proventos a receber</strong>. Pode enviar todos de uma vez; o que já foi importado não se repete.</p>
+        <p className="sub">Área do Investidor → Extratos: exporte <strong>Negociação</strong> e <strong>Movimentação</strong> (período mais longo possível), <strong>Posição</strong>, <strong>Proventos recebidos</strong> e <strong>Proventos a receber</strong>. Pode enviar todos de uma vez; o que já foi importado não se repete.</p>
         <label className="linha"><span className="botao-arquivo"><FileUp size={16} aria-hidden="true" /> Escolher arquivos</span>
           <input type="file" accept=".xlsx" multiple style={{ width: 0, height: 0, opacity: 0 }} disabled={ocupado} onChange={(e) => { if (e.target.files?.length) importar(e.target.files); e.target.value = ''; }} />
         </label>

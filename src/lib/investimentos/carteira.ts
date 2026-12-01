@@ -185,3 +185,22 @@ export function recortar(a: Ativo, instituicao: string): Ativo | null {
   const resultado = investido != null ? c2(parte.valor - investido) : null;
   return { ...a, quantidade: parte.quantidade, mercado: parte.valor, investido, resultado, resultadoPct: investido ? resultado! / investido : null, instituicoes: [instituicao], porInstituicao: [parte], retornoTotal: null };
 }
+
+/**
+ * Sem arquivo de Posição (ou com negócios depois dela), monta a posição de cada ativo pelas negociações e movimentações.
+ * A quantidade vem do histórico; o preço vem da cotação. Classe pelo nome do produto ou pelo final do código.
+ */
+export function posicoesDerivadas(custos: Map<string, CustoAtivo>, negs: Negociacao[], movs: Movimentacao[], posicoes: Posicao[], dataPosicao: string | null): Posicao[] {
+  const out: Posicao[] = [];
+  const naPosicao = new Set(posicoes.map((p) => p.codigo));
+  for (const [codigo, c] of custos) {
+    if (c.quantidade <= 1e-6 || naPosicao.has(codigo)) continue;
+    const ns = negs.filter((n) => n.codigo === codigo).sort((a, b) => a.data.localeCompare(b.data));
+    const ultimo = [...ns.map((n) => n.data), ...movs.filter((m) => m.codigo === codigo).map((m) => m.data)].sort().at(-1) ?? '';
+    if (dataPosicao && ultimo <= dataPosicao) continue; // a posição oficial já dizia que não tinha
+    const produto = movs.find((m) => m.codigo === codigo)?.produto ?? codigo;
+    const classe: Classe = /FII|IMOBILI|FIAGRO|\bINFRA/i.test(produto) ? 'fii' : /\bETF\b|[IÍ]NDICE/i.test(produto) ? 'etf' : /3[2-5]$|39$/.test(codigo) ? 'bdr' : /11$/.test(codigo) && produto === codigo ? 'fii' : 'acao';
+    out.push({ classe, codigo, produto, instituicao: ns.at(-1)?.instituicao ?? movs.find((m) => m.codigo === codigo)?.instituicao ?? '—', cnpj: null, isin: null, emissor: null, indexador: null, vencimento: null, quantidade: c.quantidade, preco: null, valor: null, valorAplicado: null });
+  }
+  return out;
+}

@@ -139,19 +139,20 @@ export function Revisao({ imp, onFechar, onConfirmada, onTrocarCartao }: { imp: 
                       {l.manual
                         ? <input value={l.descricao_original} placeholder="descrição" onChange={(e) => atualizar({ ...l, descricao_original: e.target.value })} style={{ width: '100%', minWidth: 160 }} />
                         : <div title="Descrição da fatura (não editável)">{l.descricao_original}</div>}
-                      <input value={l.descricaoFinal === l.descricao_original ? '' : l.descricaoFinal} placeholder="lembrete (opcional)" onChange={(e) => atualizar({ ...l, descricaoFinal: e.target.value })} style={{ width: '100%', minWidth: 160, marginTop: 4 }} aria-label="Lembrete" />
+                      <input value={l.descricaoFinal === l.descricao_original ? '' : l.descricaoFinal} placeholder="lembrete (opcional)" onChange={(e) => atualizar({ ...l, descricaoFinal: e.target.value, conferido: true })} style={{ width: '100%', minWidth: 160, marginTop: 4 }} aria-label="Lembrete" />
                       <div className="sub">{l.parcelaAtual ? `parcela ${l.parcelaAtual}/${l.parcelasTotal} · ` : ''}{l.origemSugestao === 'parcela anterior' ? 'dados da parcela anterior' : l.origemSugestao === 'regra de categoria' ? 'categoria sugerida' : ''}{l.projecao_id ? ' · substitui parcela prevista' : ''}</div>
                     </td>
                     <td className="num" style={{ color: l.valor < 0 ? 'var(--ok)' : undefined }}>{brl(l.valor)}</td>
                     <td>
-                      <select value={l.category_id ?? ''} onChange={(e) => atualizar({ ...l, category_id: e.target.value || null })} aria-label="Categoria">
+                      <select value={l.category_id ?? ''} onChange={(e) => atualizar({ ...l, category_id: e.target.value || null, conferido: true })} aria-label="Categoria">
                         <option value="">—</option>{c.categorias.filter((k) => k.ativo).map((k) => <option key={k.id} value={k.id}>{k.nome}</option>)}
                       </select>
                       <div className="sub" style={{ color: divisaoValida(l.valor, l.split_rule) ? undefined : 'var(--erro)' }}>{rotuloDivisao(l.split_rule, c)}</div>
                     </td>
                     <td>
                       <button onClick={() => setEditando(l)}>Editar</button>
-                      {l.manual && <button className="link-acao" onClick={() => removerLinha(l.k)} aria-label="Remover lançamento manual">Remover</button>}
+                      {l.manual ? <button className="link-acao" onClick={() => removerLinha(l.k)} aria-label="Remover lançamento manual">Remover</button>
+                        : <button className="link-acao" onClick={() => removerLinha(l.k)} aria-label={`Excluir lançamento ${l.descricao_original}`}>Excluir</button>}
                     </td>
                   </tr>
                 ))}
@@ -182,12 +183,12 @@ export function Revisao({ imp, onFechar, onConfirmada, onTrocarCartao }: { imp: 
           </div>
         </>
       )}
-      {editando && <EditarLinha l={editando} onFechar={() => setEditando(null)} onSalvar={(l) => { atualizar(l); setEditando(null); }} />}
+      {editando && <EditarLinha l={editando} onFechar={() => setEditando(null)} onSalvar={(l) => { atualizar({ ...l, conferido: true }); setEditando(null); }} onExcluir={() => { removerLinha(editando.k); setEditando(null); }} />}
     </Modal>
   );
 }
 
-function EditarLinha({ l, onFechar, onSalvar }: { l: Linha; onFechar: () => void; onSalvar: (l: Linha) => void }) {
+function EditarLinha({ l, onFechar, onSalvar, onExcluir }: { l: Linha; onFechar: () => void; onSalvar: (l: Linha) => void; onExcluir: () => void }) {
   const { c } = useCadastros();
   const [f, setF] = useState(l);
   const [valor, setValor] = useState(String(l.valor).replace('.', ','));
@@ -216,6 +217,7 @@ function EditarLinha({ l, onFechar, onSalvar }: { l: Linha; onFechar: () => void
         parcelaAtual: f.parcelaAtual && f.parcelasTotal && f.parcelasTotal > 1 ? f.parcelaAtual : null,
         parcelasTotal: f.parcelaAtual && f.parcelasTotal && f.parcelasTotal > 1 ? f.parcelasTotal : null,
       })}>Aplicar</button>
+      <button className="link-acao" style={{ marginLeft: 8 }} onClick={onExcluir}>Excluir este lançamento</button>
     </Modal>
   );
 }

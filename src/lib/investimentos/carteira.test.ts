@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import { lerArquivoB3, codigoBase, ArquivoB3Error, type Negociacao, type Movimentacao, type Posicao } from './b3';
-import { calcularCustos, extrairProventos, consolidar, criarAgrupador } from './carteira';
+import { calcularCustos, extrairProventos, consolidar, criarAgrupador, posicoesDerivadas } from './carteira';
+import * as XLSX from 'xlsx';
 
 describe('Regras do motor (sintético)', () => {
   const neg = (data: string, tipo: 'Compra' | 'Venda', q: number, preco: number, codigo = 'PETR4'): Negociacao => ({ data, tipo, mercado: '', instituicao: 'INTER DTVM', codigo, quantidade: q, preco, valor: q * preco, chave: data + tipo });
@@ -79,5 +80,27 @@ describe('Recorte por instituição', () => {
     const r = recortar(a as never, 'Nubank')!;
     expect([r.quantidade, r.mercado, r.investido, r.resultado, r.pm]).toEqual([80, 3200, 2400, 800, 30]);
     expect(recortar(a as never, 'XP')).toBeNull();
+  });
+});
+
+describe('Sem arquivo de Posição', () => {
+  it('monta a carteira pelas negociações', () => {
+    const negs = [
+      { data: '2026-10-01', tipo: 'Compra' as const, mercado: 'Mercado à Vista', instituicao: 'NU INVEST', codigo: 'PETR4', quantidade: 100, preco: 30, valor: 3000, chave: 'a' },
+      { data: '2026-10-05', tipo: 'Venda' as const, mercado: 'Mercado à Vista', instituicao: 'NU INVEST', codigo: 'PETR4', quantidade: 40, preco: 32, valor: 1280, chave: 'b' },
+      { data: '2026-10-06', tipo: 'Compra' as const, mercado: 'Mercado à Vista', instituicao: 'XP', codigo: 'VALE3', quantidade: 10, preco: 60, valor: 600, chave: 'c' },
+      { data: '2026-10-07', tipo: 'Venda' as const, mercado: 'Mercado à Vista', instituicao: 'XP', codigo: 'VALE3', quantidade: 10, preco: 61, valor: 610, chave: 'd' },
+    ];
+    const ps = posicoesDerivadas(calcularCustos(negs, []), negs, [], [], null);
+    expect(ps.map((p) => [p.codigo, p.quantidade, p.instituicao, p.classe])).toEqual([['PETR4', 60, 'NU INVEST', 'acao']]);
+  });
+});
+describe('Proventos recebidos da B3', () => {
+  it('reconhece o arquivo', () => {
+    const ws = XLSX.utils.json_to_sheet([{ Produto: 'BBAS3 - BANCO DO BRASIL S/A', Pagamento: '15/11/2026', 'Tipo de Evento': 'JUROS SOBRE CAPITAL PRÓPRIO', 'Instituição': 'NU INVEST', Quantidade: 100, 'Preço unitário': 0.5, 'Valor líquido': 42.5 }]);
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Proventos Recebidos');
+    const arq = lerArquivoB3(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }));
+    expect(arq.tipo).toBe('recebidos');
+    expect(arq.linhas[0]).toMatchObject({ codigo: 'BBAS3', tipo: 'Juros Sobre Capital Próprio', data: '2026-11-15', valor: 42.5, entrada: true });
   });
 });

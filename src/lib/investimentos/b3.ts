@@ -11,7 +11,8 @@ export type ArquivoB3 =
   | { tipo: 'negociacao'; linhas: Negociacao[]; ignoradas: number }
   | { tipo: 'movimentacao'; linhas: Movimentacao[]; ignoradas: number }
   | { tipo: 'proventos'; linhas: ProventoReceber[]; ignoradas: number }
-  | { tipo: 'posicao'; linhas: Posicao[]; ignoradas: number };
+  | { tipo: 'posicao'; linhas: Posicao[]; ignoradas: number }
+  | { tipo: 'recebidos'; linhas: Movimentacao[]; ignoradas: number };
 
 export class ArquivoB3Error extends Error {}
 
@@ -41,6 +42,7 @@ const COLS = {
   negociacao: ['Data do Negócio', 'Tipo de Movimentação', 'Mercado', 'Instituição', 'Código de Negociação', 'Quantidade', 'Preço', 'Valor'],
   movimentacao: ['Entrada/Saída', 'Data', 'Movimentação', 'Produto', 'Instituição', 'Quantidade'],
   proventos: ['Produto', 'Tipo de Evento', 'Previsão de pagamento', 'Valor líquido'],
+  recebidos: ['Produto', 'Pagamento', 'Tipo de Evento', 'Valor líquido'],
 };
 
 function tabela(ws: XLSX.WorkSheet): Record<string, Cel>[] {
@@ -85,6 +87,22 @@ export function lerArquivoB3(dados: ArrayBuffer | Uint8Array): ArquivoB3 {
       linhas.push({ data, entrada: /cr[eé]dito/i.test(s(r['Entrada/Saída'])), tipo: s(r['Movimentação']), produto, codigo: codigoDoProduto(produto), instituicao: s(r['Instituição']), quantidade: q, preco: n(r['Preço unitário']), valor: n(r['Valor da Operação']), chave: `${base}|${k}` });
     }
     return { tipo: 'movimentacao', linhas, ignoradas };
+  }
+
+  // Proventos recebidos: viram lançamentos de provento como os da Movimentação (sem duplicar os que já vieram de lá).
+  if (temColunas(primeira, COLS.recebidos)) {
+    const linhas: Movimentacao[] = [];
+    const nomeEvento = (e: string) => (/divid/i.test(e) ? 'Dividendo' : /juros sobre capital|jcp/i.test(e) ? 'Juros Sobre Capital Próprio' : /rendimento/i.test(e) ? 'Rendimento' : /juros/i.test(e) ? 'Juros' : e);
+    for (const r of primeira) {
+      const produto = s(r['Produto']);
+      const data = d(r['Pagamento']);
+      const valor = n(r['Valor líquido']);
+      if (!produto || !data || valor == null) { ignoradas++; continue; }
+      const evento = nomeEvento(s(r['Tipo de Evento']));
+      linhas.push({ data, entrada: true, tipo: evento, produto, codigo: codigoDoProduto(produto), instituicao: s(r['Instituição']), quantidade: n(r['Quantidade']) ?? 0, preco: n(r['Preço unitário']), valor,
+        chave: chave('recebido', data, evento, produto, s(r['Instituição']), valor) });
+    }
+    return { tipo: 'recebidos', linhas, ignoradas };
   }
 
   if (temColunas(primeira, COLS.proventos)) {
@@ -132,5 +150,5 @@ export function lerArquivoB3(dados: ArrayBuffer | Uint8Array): ArquivoB3 {
 
   // caso extremo 10: formato desconhecido — nada é importado
   const cols = Object.keys(primeira[0] ?? {}).join(', ') || '(planilha vazia)';
-  throw new ArquivoB3Error(`Arquivo da B3 não reconhecido. Colunas encontradas: ${cols}. Esperado: Negociação, Movimentação, Posição ou Proventos a Receber.`);
+  throw new ArquivoB3Error(`Arquivo da B3 não reconhecido. Colunas encontradas: ${cols}. Esperado: Negociação, Movimentação, Posição, Proventos recebidos ou Proventos a receber.`);
 }

@@ -1,7 +1,7 @@
 // Acesso a dados de investimentos (Supabase) e montagem da carteira para as telas.
 import { supabase, ok } from '../supabase';
 import type { ArquivoB3, Movimentacao, Negociacao, Posicao, Classe } from './b3';
-import { calcularCustos, consolidar, criarAgrupador, extrairProventos, type Ajuste, type Ativo, type Provento, type CustoAtivo } from './carteira';
+import { calcularCustos, consolidar, criarAgrupador, extrairProventos, posicoesDerivadas, type Ajuste, type Ativo, type Provento, type CustoAtivo } from './carteira';
 import { somaCentavos } from '../formato';
 import type { Cotacao } from './indicadores';
 
@@ -38,6 +38,13 @@ export async function importarArquivoB3(arq: ArquivoB3, nome: string): Promise<{
     novas = await inserirEmLotes('inv_negociacoes', arq.linhas.map(({ data, tipo, mercado, instituicao, codigo, quantidade, preco, valor, chave }) => ({ data, tipo, mercado, instituicao, codigo, quantidade, preco, valor, chave })), 'user_id,chave');
   } else if (arq.tipo === 'movimentacao') {
     novas = await inserirEmLotes('inv_movimentacoes', arq.linhas.map(({ data, entrada, tipo, produto, codigo, instituicao, quantidade, preco, valor, chave }) => ({ data, entrada, tipo, produto, codigo, instituicao, quantidade, preco, valor, chave })), 'user_id,chave');
+  } else if (arq.tipo === 'recebidos') {
+    // Não duplica o que já veio da Movimentação (mesmo ativo, dia, tipo e valor).
+    const datas = arq.linhas.map((l) => l.data).sort();
+    const ja = datas.length ? (ok(await supabase.from('inv_movimentacoes').select('data, codigo, tipo, valor').gte('data', datas[0]).lte('data', datas.at(-1)!)) as { data: string; codigo: string; tipo: string; valor: number | null }[]) : [];
+    const existe = (l: Movimentacao) => ja.some((m) => m.data === l.data && m.codigo === l.codigo && m.tipo.toLowerCase() === l.tipo.toLowerCase() && Math.abs(Number(m.valor ?? 0) - (l.valor ?? 0)) < 0.02);
+    const novasLinhas = arq.linhas.filter((l) => !existe(l));
+    novas = await inserirEmLotes('inv_movimentacoes', novasLinhas.map(({ data, entrada, tipo, produto, codigo, instituicao, quantidade, preco, valor, chave }) => ({ data, entrada, tipo, produto, codigo, instituicao, quantidade, preco, valor, chave })), 'user_id,chave');
   } else if (arq.tipo === 'proventos') {
     ok(await supabase.from('inv_proventos_receber').delete().gte('id', 0));
     novas = await inserirEmLotes('inv_proventos_receber', arq.linhas.map(({ codigo, produto, tipo, evento, previsao, instituicao, quantidade, valor }) => ({ codigo, produto, tipo, evento, previsao, instituicao, quantidade, valor })));
@@ -62,6 +69,8 @@ export interface Carteira {
   fotos: { competencia: string; valor: number }[];
   dataPosicao: string | null;
   totalB3: number;
+  /** ativos cuja posição foi montada pelas negociações (sem arquivo de Posição) */
+  derivados: string[];
   totalManual: number;
   agrupar: (i: string) => string;
   temDados: boolean;
@@ -95,6 +104,9 @@ export async function carregarCarteira(): Promise<Carteira> {
   const custos = calcularCustos(n2, m2);
   const proventos = extrairProventos(m2);
   const ajustesN = (ok(ajustes) as Ajuste[]).map((a) => ({ ...a, preco_medio: a.preco_medio != null ? Number(a.preco_medio) : null, preco_alvo: a.preco_alvo != null ? Number(a.preco_alvo) : null }));
+  // Sem Posição importada (ou com negócios depois dela): completa pela história de negociações e movimentações.
+  const derivadas = posicoesDerivadas(custos, n2, m2, p2, dataPosicao);
+  p2.push(...derivadas);
   const ativos = consolidar({ posicoes: p2, custos, ajustes: ajustesN, proventos, cotacoes, dataPosicao, agrupar });
   const ultimos = new Map<string, SaldoManual>();
   for (const s of ok(manuais) as SaldoManual[]) { const k = `${s.instituicao}|${s.produto}`; if (!ultimos.has(k)) ultimos.set(k, { ...s, saldo: Number(s.saldo) }); }
@@ -108,7 +120,7 @@ export async function carregarCarteira(): Promise<Carteira> {
       const at = consolidar({ posicoes: p2, custos, ajustes: ajustesN, proventos, cotacoes: todas, dataPosicao, agrupar });
       return { ...carteira, cotacoes: todas, ativos: at, totalB3: somaCentavos(at.map((a) => a.mercado)) };
     },
-    ativos, manuais: [...ultimos.values()], proventos, custos,
+    ativos, manuais: [...ultimos.values()], proventos, custos, derivados: derivadas.map((x) => x.codigo),
     aReceber: (ok(receber) as ProventoReceberDb[]).map((r) => ({ ...r, valor: Number(r.valor) })),
     fotos: [...porMes.entries()].map(([competencia, valor]) => ({ competencia, valor })).sort((a, b) => a.competencia.localeCompare(b.competencia)),
     dataPosicao, totalB3, totalManual, agrupar, temDados: Boolean(dataPosicao || negs.length),
