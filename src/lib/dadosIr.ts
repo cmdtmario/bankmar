@@ -3,7 +3,7 @@ import * as XLSX from 'xlsx';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { supabase, ok } from './supabase';
-import { CODIGOS_PADRAO, FICHAS, PARAMETROS_PADRAO, normPlano, type ChaveCodigo, type Codigo, type ItemIR, type Mensal, type MesRV, type Parametros, type Previdencia } from './ir';
+import { CODIGOS_PADRAO, daReceita, FICHAS, PARAMETROS_PADRAO, normPlano, type ChaveCodigo, type Codigo, type ItemIR, type Mensal, type MesRV, type Parametros, type Previdencia } from './ir';
 import type { Movimentacao, Negociacao, Posicao } from './investimentos/b3';
 import { criarAgrupador, type Ajuste } from './investimentos/carteira';
 import type { Classe } from './investimentos/b3';
@@ -20,18 +20,19 @@ async function todas<T>(tabela: string, ordem = 'id'): Promise<T[]> {
   }
 }
 const num = <T extends object>(xs: T[], campos: string[]) => xs.map((x) => { const r = { ...x } as Record<string, unknown>; for (const c of campos) if (r[c] != null) r[c] = Number(r[c]); return r as T; });
-const CAMPOS_MENSAL = ['decimo_terceiro', 'salario_liquido', 'ferias_terco', 'inss_folha', 'inss_ferias', 'ir_folha', 'ir_ferias', 'ir_vinculo_unico', 'plano_saude', 'odontologico', 'ensino', 'medico_fora'];
+const CAMPOS_MENSAL = ['decimo_terceiro', 'salario_liquido', 'ferias_terco', 'inss_folha', 'inss_ferias', 'ir_folha', 'ir_ferias', 'plano_saude', 'odontologico', 'ensino', 'medico_fora'];
 
 export async function carregarIr(ano: number) {
   const [mensal, prev, cfg, conf] = await Promise.all([
-    supabase.from('ir_mensal').select('*').gte('competencia', `${ano}-01-01`).lte('competencia', `${ano}-12-01`).order('competencia'),
+    // folhas de dez do ano anterior (pagas em janeiro) até dez do ano; o filtro pelo mês de recebimento fica abaixo
+    supabase.from('ir_mensal').select('*').gte('competencia', `${ano - 1}-12-01`).lte('competencia', `${ano}-12-01`).order('competencia'),
     supabase.from('ir_previdencia').select('*').gte('competencia', `${ano}-01-01`).lte('competencia', `${ano}-12-01`).order('competencia'),
     supabase.from('ir_config').select('*').eq('ano', ano).maybeSingle(),
     supabase.from('ir_conferencia').select('*').eq('ano', ano),
   ]);
   const c = ok(cfg) as ConfigIr | null;
   return {
-    mensal: num(ok(mensal) as (Mensal & { id: string })[], CAMPOS_MENSAL),
+    mensal: daReceita(num(ok(mensal) as (Mensal & { id: string })[], CAMPOS_MENSAL), ano),
     previdencia: num(ok(prev) as (Previdencia & { id: string })[], ['valor']),
     config: { ano, renda_tributavel: c?.renda_tributavel != null ? Number(c.renda_tributavel) : null, codigos: c?.codigos ?? {}, parametros: c?.parametros ?? {}, revisado_em: c?.revisado_em ?? null } as ConfigIr,
     conferencia: ok(conf) as Conferencia[],

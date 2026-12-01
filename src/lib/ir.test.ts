@@ -8,7 +8,7 @@ import { criarAgrupador, extrairProventos } from './investimentos/carteira';
 describe('Resumo anual (RF-76)', () => {
   it('compara PGBL com 12% da renda tributável', () => {
     const r = resumoAnual(
-      [{ competencia: '2026-01-01', recebido_em: null, salario_liquido: 10000, ferias_terco: null, inss_folha: 900, inss_ferias: null, ir_folha: 2000, ir_ferias: null, ir_vinculo_unico: null, plano_saude: 200, odontologico: null, ensino: null, medico_fora: null, obs_medico: null }],
+      [{ competencia: '2026-01-01', recebido_em: null, salario_liquido: 10000, ferias_terco: null, inss_folha: 900, inss_ferias: null, ir_folha: 2000, ir_ferias: null, plano_saude: 200, odontologico: null, ensino: null, medico_fora: null, obs_medico: null }],
       [{ competencia: '2026-01-01', plano: 'Porto', tipo: 'PGBL', valor: 1000 }, { competencia: '2026-02-01', plano: 'Porto', tipo: 'PGBL', valor: 500 }], 20000);
     expect([r.pgbl, r.limitePgbl, r.faltaPgbl, r.rendaEstimada]).toEqual([1500, 2400, 900, 12900]);
   });
@@ -96,24 +96,28 @@ describe.runIf(fs.existsSync(U + '1ef58c99-movimentacao-2026-11-25-10-43-21.xlsx
 
 import { tetoPgbl } from './ir';
 describe('Teto do PGBL', () => {
-  const m = (mes: number, liq: number, extra: Partial<Record<string, number>> = {}) => ({ competencia: `2026-${String(mes).padStart(2, '0')}-01`, recebido_em: null, salario_liquido: liq, ferias_terco: null, inss_folha: 1000, inss_ferias: null, ir_folha: 3000, ir_ferias: null, ir_vinculo_unico: null, plano_saude: null, odontologico: null, ensino: null, medico_fora: null, obs_medico: null, ...extra });
+  const m = (mes: number, liq: number, extra: Partial<Record<string, number>> = {}) => ({ competencia: `2026-${String(mes).padStart(2, '0')}-01`, recebido_em: null, salario_liquido: liq, ferias_terco: null, inss_folha: 1000, inss_ferias: null, ir_folha: 3000, ir_ferias: null, plano_saude: null, odontologico: null, ensino: null, medico_fora: null, obs_medico: null, ...extra });
   const prev = [{ competencia: '2026-01-01', plano: 'PORTO', tipo: 'PGBL' as const, valor: 2000 }, { competencia: '2026-02-01', plano: 'X', tipo: 'VGBL' as const, valor: 999 }];
   it('com renda informada: teto, falta e quanto por mês até dezembro', () => {
     const t = tetoPgbl([], prev, 200000, 2026, '2026-11-27');
     expect([t.teto, t.contribuido, t.falta, t.mesesRestantes, t.porMes]).toEqual([24000, 2000, 22000, 2, 11000]);
   });
   it('sem renda informada: estima o ano pelos meses lançados', () => {
-    const t = tetoPgbl([m(1, 16000), m(2, 16000, { ferias_terco: 5000 })], prev, null, 2026, '2026-03-10');
-    // lançado: 2×20.000 + 5.000 de férias; 10 meses × 20.000 de média
-    expect([t.base, t.baseEstimada, t.teto]).toEqual([245000, true, 29400]);
+    // folhas de jan e fev (recebidas em fev e mar), mais dez/2025 (recebida em jan/2026); 13º fica de fora
+    const dez = { ...m(1, 16000), competencia: '2025-12-01', decimo_terceiro: 9999 };
+    const t = tetoPgbl([dez, m(1, 16000), m(2, 16000, { ferias_terco: 5000 })], prev, null, 2026, '2026-03-10');
+    // lançado: 3×20.000 + 5.000 de férias; 9 meses × 20.000 de média
+    expect([t.base, t.baseEstimada, t.teto, t.calculo.mesesLancados]).toEqual([245000, true, 29400, 3]);
+    // a folha de dez/2026 (paga em jan/2027) não conta em 2026
+    expect(tetoPgbl([{ ...m(1, 16000), competencia: '2026-12-01' }], [], null, 2026, '2026-03-10').calculo.mesesLancados).toBe(0);
   });
 });
 
 describe('Dois vínculos (SEST e SENAT)', () => {
-  const m = (mes: number, vinculo: string, liq: number) => ({ competencia: `2026-${String(mes).padStart(2, '0')}-01`, vinculo, recebido_em: null, salario_liquido: liq, ferias_terco: null, inss_folha: 0, inss_ferias: null, ir_folha: 0, ir_ferias: null, ir_vinculo_unico: null, plano_saude: null, odontologico: null, ensino: null, medico_fora: null, obs_medico: null });
+  const m = (mes: number, vinculo: string, liq: number) => ({ competencia: `2026-${String(mes).padStart(2, '0')}-01`, vinculo, recebido_em: null, salario_liquido: liq, ferias_terco: null, inss_folha: 0, inss_ferias: null, ir_folha: 0, ir_ferias: null, plano_saude: null, odontologico: null, ensino: null, medico_fora: null, obs_medico: null });
   it('a média mensal do teto soma os vínculos do mês', () => {
     const t = tetoPgbl([m(1, 'SEST', 10000), m(1, 'SENAT', 5000)], [], null, 2026, '2026-02-10');
-    expect(t.base).toBe(180000);
+    expect([t.base, t.calculo.media]).toEqual([180000, 15000]);
   });
   it('o resumo anual soma os dois', () => {
     expect(resumoAnual([m(1, 'SEST', 10000), m(1, 'SENAT', 5000)], [], null).liquido).toBe(15000);

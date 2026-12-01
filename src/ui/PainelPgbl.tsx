@@ -33,9 +33,20 @@ export function PainelPgbl({ t, ano, compacto = false }: { t: ReturnType<typeof 
         <div><dt>{t.mesesRestantes > 1 ? `Por mês até dez (${t.mesesRestantes} meses)` : 'Até 31/12'}</dt><dd>{t.porMes ? brl(t.porMes) : '—'}</dd></div>
       </dl>
       <p className="sub" style={{ margin: '4px 0 0' }}>
-        {pctBR(t.pct ?? 0, 0)} do teto. {t.baseEstimada ? `Teto estimado pela folha lançada (renda tributável ~${brl(t.base)}). Informe a renda do informe de rendimentos no IR para o valor exato.` : `Renda tributável informada: ${brl(t.base)}.`}
+        {pctBR(t.pct ?? 0, 0)} do teto. {t.baseEstimada ? `Renda tributável estimada: ${brl(t.base)}.` : `Renda tributável informada: ${brl(t.base)}.`}
         {passou && ' O que passa do teto não é dedutível.'}
       </p>
+      {t.baseEstimada && (
+        <details className="pgbl-calculo">
+          <summary>Como calculei</summary>
+          <ul>
+            <li>Folhas recebidas no ano ({t.calculo.mesesLancados} {t.calculo.mesesLancados === 1 ? 'mês' : 'meses'}): líquido + INSS + IR retido, mais férias = <strong>{brl(t.calculo.lancado)}</strong></li>
+            {t.calculo.mesesProjetados > 0 && <li>Meses ainda sem folha: {t.calculo.mesesProjetados} × média de {brl(t.calculo.media)} = <strong>{brl(t.calculo.projetado)}</strong></li>}
+            <li>13º não entra (tributação exclusiva). Conta o mês em que o dinheiro entrou: a folha de dezembro do ano anterior conta, a de dezembro deste ano fica para o próximo.</li>
+            <li>Teto = 12% de {brl(t.base)} = <strong>{brl(t.teto)}</strong>. Para o valor exato, informe a renda tributável em Imposto de Renda → Resumo quando tiver os informes.</li>
+          </ul>
+        </details>
+      )}
     </section>
   );
 }

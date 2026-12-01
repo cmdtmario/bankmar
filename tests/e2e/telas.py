@@ -141,7 +141,7 @@ DADOS.update({
     "inv_ajustes": [{"codigo": "HGLG11", "preco_medio": None, "preco_alvo": 175, "origem": None, "observacao": None}],
     "inv_instituicoes": [],
     "ir_mensal": [{"id": f"ir{i}", "competencia": f"{HOJE.year}-{i:02d}-01", "recebido_em": None, "salario_liquido": 12000.0, "ferias_terco": 6000.0 if i == 10 else None,
-                   "inss_folha": 900.0, "inss_ferias": None, "ir_folha": 2800.0, "ir_ferias": 900.0 if i == 10 else None, "ir_vinculo_unico": None, "plano_saude": 210.0 if i % 4 == 0 else None,
+                   "inss_folha": 900.0, "inss_ferias": None, "ir_folha": 2800.0, "ir_ferias": 900.0 if i == 10 else None, "plano_saude": 210.0 if i % 4 == 0 else None,
                    "odontologico": None, "ensino": None, "medico_fora": 350.0 if i == 5 else None, "obs_medico": "Consulta dermatologista" if i == 5 else None} for i in range(1, 11)],
     "ir_previdencia": [{"id": f"pv{i}", "competencia": f"{HOJE.year}-{i:02d}-01", "plano": "Plano Exemplo", "tipo": "PGBL", "valor": 800.0} for i in range(1, 11)],
     "ir_config": [{"ano": HOJE.year, "renda_tributavel": 210000.0, "codigos": {}, "parametros": {}, "revisado_em": None}],
@@ -432,7 +432,8 @@ def main():
                 pg.screenshot(path=str(SAIDA / f"{nome_tam}-6{n}-ir-{n}.png"), full_page=True)
             # mês do IR com dois vínculos (SEST e SENAT) e total
             pg.get_by_role("tab", name="Mês a mês").click()
-            pg.locator(".razao-linha").first.click()
+            assert pg.locator(".razao-linha").first.get_by_text("recebida em jan").is_visible(), "dezembro do ano anterior entra no IR"
+            pg.locator(".razao-linha").nth(1).click()
             dlg = pg.get_by_role("dialog")
             assert dlg.get_by_role("columnheader", name="SENAT").is_visible(), "coluna do segundo vínculo"
             dlg.get_by_label("Salário líquido — SENAT").fill("5.000,00")

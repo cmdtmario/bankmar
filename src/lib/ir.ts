@@ -47,11 +47,20 @@ export const PARAMETROS_PADRAO: Parametros = { isencao_acoes: 20000, aliquota_co
 // ---------------------------------------------------------------------------
 export interface Mensal {
   competencia: string; recebido_em: string | null; salario_liquido: number | null; ferias_terco: number | null; inss_folha: number | null; inss_ferias: number | null;
-  ir_folha: number | null; ir_ferias: number | null; ir_vinculo_unico: number | null; plano_saude: number | null; odontologico: number | null; ensino: number | null;
+  ir_folha: number | null; ir_ferias: number | null; plano_saude: number | null; odontologico: number | null; ensino: number | null;
   medico_fora: number | null; obs_medico: string | null; decimo_terceiro?: number | null;
   /** Vínculo de trabalho (ex.: SEST, SENAT). Um mês pode ter uma linha por vínculo. */
   vinculo?: string;
 }
+/** Mês em que o dinheiro da folha entrou (AAAA-MM): a data de recebimento, ou o mês seguinte à folha. */
+export function mesReceita(m: Pick<Mensal, 'competencia' | 'recebido_em'>) {
+  if (m.recebido_em) return m.recebido_em.slice(0, 7);
+  const d = new Date(Date.parse(m.competencia + 'T12:00:00Z')); d.setUTCMonth(d.getUTCMonth() + 1);
+  return d.toISOString().slice(0, 7);
+}
+/** Folhas que entram no IR do ano (regime de caixa: a folha de dezembro, paga em janeiro, conta no ano seguinte). */
+export const daReceita = <T extends Pick<Mensal, 'competencia' | 'recebido_em'>>(mensal: T[], ano: number) => mensal.filter((m) => mesReceita(m).startsWith(String(ano)));
+
 export interface Previdencia { competencia: string; plano: string; tipo: 'PGBL' | 'VGBL'; valor: number; origem?: 'manual' | 'conta'; bill_id?: string | null }
 
 export function resumoAnual(mensal: Mensal[], prev: Previdencia[], rendaTributavel: number | null, p: Parametros = PARAMETROS_PADRAO) {
@@ -60,9 +69,10 @@ export function resumoAnual(mensal: Mensal[], prev: Previdencia[], rendaTributav
   const vgbl = r2(prev.filter((x) => x.tipo === 'VGBL').reduce((a, x) => a + x.valor, 0));
   const porPlano = [...prev.reduce((m, x) => m.set(`${x.plano}|${x.tipo}`, r2((m.get(`${x.plano}|${x.tipo}`) ?? 0) + x.valor)), new Map<string, number>())].map(([k, v]) => ({ plano: k.split('|')[0], tipo: k.split('|')[1], valor: v }));
   const inss = r2(s('inss_folha') + s('inss_ferias'));
-  const ir = r2(s('ir_folha') + s('ir_ferias') + s('ir_vinculo_unico'));
-  // Estimativa de renda tributável quando não informada: líquido + férias + INSS + IR retido (não inclui descontos não tributáveis).
-  const estimada = r2(s('salario_liquido') + s('decimo_terceiro') + s('ferias_terco') + inss + ir);
+  const ir = r2(s('ir_folha') + s('ir_ferias'));
+  // Estimativa de renda tributável quando não informada: líquido + férias + INSS + IR retido.
+  // O 13º tem tributação exclusiva e não entra na base do PGBL.
+  const estimada = r2(s('salario_liquido') + s('ferias_terco') + inss + ir);
   const base = rendaTributavel ?? null;
   const limite = base != null ? r2(base * p.limite_pgbl_pct / 100) : null;
   return {
@@ -244,7 +254,7 @@ export function montarRelatorio(e: EntradaRelatorio): { itens: ItemIR[]; provent
   }
 
   // Pagamentos efetuados (RF-78)
-  const soma = (f: (m: Mensal) => number | null) => r2(e.mensal.filter((m) => m.competencia.startsWith(String(e.ano))).reduce((s, m) => s + (Number(f(m)) || 0), 0));
+  const soma = (f: (m: Mensal) => number | null) => r2(daReceita(e.mensal, e.ano).reduce((s, m) => s + (Number(f(m)) || 0), 0));
   const prevAno = e.previdencia.filter((p) => p.competencia.startsWith(String(e.ano)));
   for (const plano of [...new Set(prevAno.filter((p) => p.tipo === 'PGBL').map((p) => p.plano))]) {
     itens.push(item('pag_pgbl', { chave: `pag:pgbl:${plano}`, cnpj: null, discriminacao: `Contribuições ao PGBL ${plano}.`, anterior: null, atual: null, rendimento: r2(prevAno.filter((p) => p.plano === plano && p.tipo === 'PGBL').reduce((s, p) => s + p.valor, 0)), observacao: 'CNPJ da entidade: veja o informe do plano.' }));
@@ -288,7 +298,7 @@ export function lerAbaIrrf(dados: ArrayBuffer | Uint8Array): { mensal: Mensal[];
     const g = (i: number) => (i >= 0 ? num(l[i]) : null);
     mensal.push({
       competencia: comp, recebido_em: l[c.recebido] instanceof Date ? (l[c.recebido] as Date).toISOString().slice(0, 10) : null,
-      salario_liquido: g(c.liquido), ferias_terco: g(c.ferias), inss_folha: g(c.inssF), inss_ferias: g(c.inssFe), ir_folha: g(c.irF), ir_ferias: g(c.irFe), ir_vinculo_unico: g(c.irV),
+      salario_liquido: g(c.liquido), ferias_terco: g(c.ferias), inss_folha: g(c.inssF), inss_ferias: g(c.inssFe), ir_folha: g(c.irF), ir_ferias: g(c.irFe),
       plano_saude: g(c.saude), odontologico: g(c.odonto), ensino: g(c.ensino), medico_fora: g(c.medico), obs_medico: c.obs >= 0 && l[c.obs] != null ? String(l[c.obs]).slice(0, 200) : null,
     });
     contagem.clear();
@@ -310,19 +320,22 @@ export const normPlano = (t: string) => t.normalize('NFD').replace(/[\u0300-\u03
 
 /**
  * PGBL: quanto falta para o teto de dedução (12% da renda tributável do ano).
- * Sem renda informada, estima o ano: o que já foi lançado (líquido + INSS + IR retido, mais férias e 13º)
- * e, para os meses ainda sem folha, a média dos meses lançados (só salário, sem férias/13º).
+ * Sem renda informada, estima o ano pelas folhas recebidas no ano (regime de caixa): salário (líquido + INSS + IR retido)
+ * e férias; o 13º fica de fora (tributação exclusiva). Para os meses ainda sem folha, usa a média mensal do salário.
  */
 export function tetoPgbl(mensal: Mensal[], prev: Previdencia[], rendaInformada: number | null, ano: number, hoje: string, p: Parametros = PARAMETROS_PADRAO) {
-  const doAno = mensal.filter((m) => m.competencia.startsWith(String(ano)));
+  const doAno = daReceita(mensal, ano);
   const n = (v: number | null | undefined) => Number(v) || 0;
-  const salario = (m: Mensal) => n(m.salario_liquido) + n(m.inss_folha) + n(m.ir_folha) + n(m.ir_vinculo_unico);
-  const extras = (m: Mensal) => n(m.ferias_terco) + n(m.decimo_terceiro) + n(m.inss_ferias) + n(m.ir_ferias);
+  const salario = (m: Mensal) => n(m.salario_liquido) + n(m.inss_folha) + n(m.ir_folha);
+  const ferias = (m: Mensal) => n(m.ferias_terco) + n(m.inss_ferias) + n(m.ir_ferias);
   const comSalario = doAno.filter((m) => n(m.salario_liquido) > 0);
-  const mesesLancados = new Set(comSalario.map((m) => m.competencia.slice(0, 7))).size;
+  const mesesLancados = new Set(comSalario.map(mesReceita)).size;
   // média por mês (somando os vínculos do mês)
   const media = mesesLancados ? comSalario.reduce((s, m) => s + salario(m), 0) / mesesLancados : 0;
-  const estimada = r2(doAno.reduce((s, m) => s + salario(m) + extras(m), 0) + media * Math.max(0, 12 - mesesLancados));
+  const lancado = r2(doAno.reduce((s, m) => s + salario(m) + ferias(m), 0));
+  const mesesProjetados = Math.max(0, 12 - mesesLancados);
+  const projetado = r2(media * mesesProjetados);
+  const estimada = r2(lancado + projetado);
   const base = rendaInformada ?? (estimada || null);
   const teto = base != null ? r2(base * p.limite_pgbl_pct / 100) : null;
   const contribuido = r2(prev.filter((x) => x.tipo === 'PGBL' && x.competencia.startsWith(String(ano))).reduce((s, x) => s + x.valor, 0));
@@ -332,6 +345,7 @@ export function tetoPgbl(mensal: Mensal[], prev: Previdencia[], rendaInformada: 
   return {
     base, baseEstimada: rendaInformada == null, teto, contribuido, falta,
     pct: teto ? contribuido / teto : null, mesesRestantes,
+    calculo: { lancado, mesesLancados, media: r2(media), mesesProjetados, projetado },
     porMes: falta != null && falta > 0 && mesesRestantes ? r2(falta / mesesRestantes) : 0,
   };
 }

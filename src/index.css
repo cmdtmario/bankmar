@@ -536,3 +536,7 @@ label.check input { width: 20px; height: 20px; accent-color: var(--ouro); }
 .tabela-vinculos td, .tabela-vinculos th { padding: 4px 6px; }
 .tabela-vinculos input { width: 100%; min-width: 92px; text-align: right; padding: 7px 8px; }
 .tabela-vinculos td:first-child { font-size: .86rem; white-space: nowrap; }
+.pgbl-calculo { margin-top: 6px; font-size: .86rem; }
+.pgbl-calculo summary { cursor: pointer; color: var(--ouro-claro); }
+.pgbl-calculo ul { margin: 6px 0 0; padding-left: 18px; color: var(--sub); }
+.pgbl-calculo li + li { margin-top: 4px; }

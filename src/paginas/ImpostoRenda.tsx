@@ -178,13 +178,15 @@ function Resumo({ d, r, ano, onMudou }: { d: DadosIr; r: ReturnType<typeof resum
 
 // ---------------------------------------------------------------------------
 const CAMPOS: [keyof Mensal, string][] = [['salario_liquido', 'Salário líquido'], ['ferias_terco', 'Férias + 1/3'], ['decimo_terceiro', '13º salário (líquido)'], ['inss_folha', 'INSS folha'], ['inss_ferias', 'INSS férias'], ['ir_folha', 'IR folha'],
-  ['ir_ferias', 'IR férias'], ['ir_vinculo_unico', 'IR vínculo único'], ['plano_saude', 'Plano de saúde'], ['odontologico', 'Odontológico'], ['ensino', 'Ensino'], ['medico_fora', 'Médico fora do plano']];
+  ['ir_ferias', 'IR férias'], ['plano_saude', 'Plano de saúde'], ['odontologico', 'Odontológico'], ['ensino', 'Ensino'], ['medico_fora', 'Médico fora do plano']];
 
 function MesAMes({ d, ano, onMudou }: { d: DadosIr; ano: number; onMudou: () => void }) {
   const [aberto, setAberto] = useState<string | null>(null);
-  const meses = Array.from({ length: 12 }, (_, i) => `${ano}-${String(i + 1).padStart(2, '0')}-01`);
+  // Regime de caixa: a folha de dezembro do ano anterior (paga em janeiro) entra neste ano; a de dezembro deste ano, no próximo.
+  const meses = [...new Set([`${ano - 1}-12-01`, ...Array.from({ length: 11 }, (_, i) => `${ano}-${String(i + 1).padStart(2, '0')}-01`), ...d.mensal.map((k) => k.competencia)])].sort();
   return (
     <>
+      <p className="sub">Folhas recebidas em {ano}: de dezembro de {ano - 1} (paga em janeiro) a novembro de {ano}. A folha de dezembro de {ano} entra no IR de {ano + 1}.</p>
       <p className="sub">Digite os valores do contracheque de cada mês. O líquido (com férias e 13º) vira a renda do Mês em que o dinheiro entrou, e as contas de previdência do Mês entram aqui sozinhas.</p>
       <ul className="razao">
         {meses.map((m) => {
@@ -194,9 +196,9 @@ function MesAMes({ d, ano, onMudou }: { d: DadosIr; ano: number; onMudou: () => 
           const prev = d.previdencia.filter((p) => p.competencia === m).reduce((s, p) => s + p.valor, 0);
           return (
             <li key={m}><button className="razao-linha" onClick={() => setAberto(m)}>
-              <span className="razao-cod">{nomeMes(m)}</span>
+              <span className="razao-cod">{nomeMes(m)}{m.startsWith(String(ano - 1)) && <span className="sub" style={{ display: 'block', fontSize: '.75rem' }}>recebida em jan/{ano}</span>}</span>
               <span className="razao-valor num">{x ? brl(sm((k) => k.salario_liquido) + sm((k) => k.ferias_terco) + sm((k) => k.decimo_terceiro)) : <span className="sub">—</span>}</span>
-              <span className="razao-det">{x ? `${rows.length > 1 ? `${rows.map((k) => k.vinculo).join(' + ')} · ` : ''}IR ${brl(sm((k) => k.ir_folha) + sm((k) => k.ir_ferias) + sm((k) => k.ir_vinculo_unico))} · INSS ${brl(sm((k) => k.inss_folha) + sm((k) => k.inss_ferias))}` : 'sem lançamento'}</span>
+              <span className="razao-det">{x ? `${rows.length > 1 ? `${rows.map((k) => k.vinculo).join(' + ')} · ` : ''}IR ${brl(sm((k) => k.ir_folha) + sm((k) => k.ir_ferias))} · INSS ${brl(sm((k) => k.inss_folha) + sm((k) => k.inss_ferias))}` : 'sem lançamento'}</span>
               <span className="razao-var num sub">{prev ? `previdência ${brl(prev)}` : ''}</span>
             </button></li>
           );
