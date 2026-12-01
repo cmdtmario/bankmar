@@ -2,7 +2,7 @@
 import { supabase, ok } from '../supabase';
 import type { ArquivoB3, Movimentacao, Negociacao, Posicao, Classe } from './b3';
 import { calcularCustos, consolidar, criarAgrupador, extrairProventos, posicoesDerivadas, type Ajuste, type Ativo, type Provento, type CustoAtivo } from './carteira';
-import { somaCentavos } from '../formato';
+import { hojeBrasilia, somaCentavos } from '../formato';
 import type { Cotacao } from './indicadores';
 
 export const INDICES = ['IBOV', 'DOLAR', 'EURO'] as const;
@@ -156,4 +156,28 @@ export async function historicoDe(codigo: string): Promise<{ data: string; preco
     h = await ler();
   }
   return h;
+}
+
+/** Fechamentos diários dos últimos ~40 dias de vários ativos, para a variação de 7 e 30 dias.
+ *  Quem ainda não tem fechamento de 30 dias atrás guardado tem o histórico buscado uma vez (até 60 ativos). */
+export async function fechamentosRecentes(codigos: string[], hoje = hojeBrasilia()): Promise<Map<string, { data: string; preco: number }[]>> {
+  const dia = (n: number) => new Date(Date.parse(hoje + 'T12:00:00Z') - n * 864e5).toISOString().slice(0, 10);
+  const desde = dia(40), alvo = dia(30);
+  const ler = async () => {
+    const m = new Map<string, { data: string; preco: number }[]>();
+    if (!codigos.length) return m;
+    for (let de = 0; ; de += 1000) {
+      const lote = ok(await supabase.from('inv_cotacoes').select('codigo, data, preco').in('codigo', codigos).gte('data', desde)
+        .order('data').order('codigo').range(de, de + 999)) as { codigo: string; data: string; preco: number }[];
+      for (const x of lote) { const l = m.get(x.codigo) ?? []; l.push({ data: x.data, preco: Number(x.preco) }); m.set(x.codigo, l); }
+      if (lote.length < 1000) return m;
+    }
+  };
+  let m = await ler();
+  const faltam = codigos.filter((c) => !(m.get(c) ?? []).some((x) => x.data <= alvo));
+  if (faltam.length) {
+    await supabase.functions.invoke('investimentos-diario', { body: { acao: 'historico', codigos: faltam.slice(0, 60) } });
+    m = await ler();
+  }
+  return m;
 }

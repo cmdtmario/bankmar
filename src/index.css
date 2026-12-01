@@ -540,3 +540,6 @@ label.check input { width: 20px; height: 20px; accent-color: var(--ouro); }
 .pgbl-calculo summary { cursor: pointer; color: var(--ouro-claro); }
 .pgbl-calculo ul { margin: 6px 0 0; padding-left: 18px; color: var(--sub); }
 .pgbl-calculo li + li { margin-top: 4px; }
+.resumo-inst { margin: 4px 0 10px; }
+.resumo-periodos { grid-template-columns: repeat(3, 1fr); }
+.resumo-periodos dd.sub { font-size: .78rem; margin-top: 0; }

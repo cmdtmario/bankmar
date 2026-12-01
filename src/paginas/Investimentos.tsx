@@ -4,8 +4,8 @@ import { useReducedMotion } from 'framer-motion';
 import { Area, AreaChart, Bar, BarChart, Cell, Line, LineChart, Pie, PieChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { AlertTriangle, CalendarClock, FileUp, RefreshCw, TrendingDown, TrendingUp } from 'lucide-react';
 import { supabase, ok } from '../lib/supabase';
-import { carregarCarteira, importarArquivoB3, registrarFalhaB3, salvarAjuste, cotacoesAoVivo, historicoDe, INDICES, type Carteira } from '../lib/investimentos/dados';
-import { calcular, resumoDecisao, type Indicadores } from '../lib/investimentos/indicadores';
+import { carregarCarteira, importarArquivoB3, registrarFalhaB3, salvarAjuste, cotacoesAoVivo, historicoDe, fechamentosRecentes, INDICES, type Carteira } from '../lib/investimentos/dados';
+import { calcular, resumoDecisao, variacaoPorPeriodo, type Indicadores } from '../lib/investimentos/indicadores';
 import { pregaoAberto } from '../../supabase/functions/investimentos-diario/logica';
 import { lerArquivoB3, type Classe } from '../lib/investimentos/b3';
 import { NOME_CLASSE, recortar, type Ativo } from '../lib/investimentos/carteira';
@@ -285,6 +285,50 @@ function ondeEsta(a: Ativo, negociavel: boolean) {
   return p.map((x) => (negociavel ? `${x.instituicao} ${x.quantidade.toLocaleString('pt-BR')}` : x.instituicao)).join(' · ');
 }
 
+/** Cartão da instituição filtrada: total e variação de hoje, 7 e 30 dias (só ativos de bolsa). */
+function ResumoInstituicao({ inst, linhas, totalVisivel, total, cotacoes }: { inst: string; linhas: LinhaAtivo[]; totalVisivel: number; total: number; cotacoes: Carteira['cotacoes'] }) {
+  const partes = useMemo(() => linhas.filter((l) => NEGOCIAVEL.includes(l.a.classe)).map((l) => ({ codigo: l.a.codigo, quantidade: l.a.quantidade })), [linhas]);
+  const chave = partes.map((p) => p.codigo).sort().join(',');
+  const [hist, setHist] = useState<Map<string, { data: string; preco: number }[]> | null>(null);
+  const [falhou, setFalhou] = useState(false);
+  useEffect(() => {
+    let vivo = true; setHist(null); setFalhou(false);
+    fechamentosRecentes(chave ? chave.split(',') : []).then((h) => vivo && setHist(h)).catch(() => vivo && setFalhou(true));
+    return () => { vivo = false; };
+  }, [chave]);
+  const v = hist ? variacaoPorPeriodo(partes, cotacoes, hist, hojeBrasilia()) : null;
+  const valorBolsa = somaCentavos(linhas.filter((l) => NEGOCIAVEL.includes(l.a.classe)).map((l) => l.a.mercado));
+  const periodos: [keyof NonNullable<typeof v>, string][] = [['dia', 'Hoje'], ['semana', '7 dias'], ['mes', '30 dias']];
+  return (
+    <section className="card resumo-inst" aria-label={`Resumo em ${inst}`}>
+      <div className="entre">
+        <span className="com-logo"><Logo nome={inst} tamanho={18} sempre /><strong>{inst}</strong></span>
+        <span className="sub">{pctBR(total ? totalVisivel / total : 0)} do patrimônio</span>
+      </div>
+      <div className="valor-grande" style={{ fontSize: 'clamp(1.4rem, 6vw, 1.9rem)', margin: '6px 0 10px' }}>{brl(totalVisivel)}</div>
+      <dl className="resumo-numeros resumo-periodos">
+        {periodos.map(([k, t]) => {
+          const x = v?.[k] ?? null;
+          return (
+            <div key={k}>
+              <dt>{t}</dt>
+              <dd className={classeVar(x?.valor)}>{x ? sinalBrl(x.valor) : hist || falhou || !partes.length ? '—' : <Esqueleto altura={18} />}</dd>
+              {x && <dd className={`sub ${classeVar(x.pct)}`}>{sinalPct(x.pct)}{x.cobertos < x.total ? ` · ${x.cobertos} de ${x.total}` : ''}</dd>}
+            </div>
+          );
+        })}
+      </dl>
+      <p className="sub" style={{ margin: '8px 0 0' }}>
+        {partes.length
+          ? `Variação dos ativos de bolsa (${brl(valorBolsa)}), com a quantidade de hoje. Renda fixa e Tesouro ficam fora: a B3 só informa o valor na data da Posição.`
+          : 'Só renda fixa e Tesouro nesta instituição: a B3 só informa o valor na data da Posição, então não há variação diária.'}
+        {falhou && ' Não foi possível buscar o histórico agora.'}
+        {' '}Preço médio é o da carteira toda; a B3 não informa custo por corretora.
+      </p>
+    </section>
+  );
+}
+
 function Ativos({ c, ind, onSalvo }: { c: Carteira; ind: Map<string, Indicadores>; onSalvo: () => void }) {
   const [filtro, setFiltro] = useState<Classe | 'todas' | 'incompletos'>('todas');
   const [inst, setInst] = useState<string>('todas');
@@ -381,7 +425,7 @@ function Ativos({ c, ind, onSalvo }: { c: Carteira; ind: Map<string, Indicadores
         <button aria-pressed={filtro === 'todas'} onClick={() => setFiltro('todas')}>Todas as classes</button>
         {classes.map((k) => <button key={k} aria-pressed={filtro === k} onClick={() => setFiltro(k)}>{NOME_CLASSE[k]}</button>)}
       </div>
-      {inst !== 'todas' && <p className="sub resumo-filtro">Em {inst}: {brl(totalVisivel)} ({pctBR(total ? totalVisivel / total : 0)} do patrimônio). Preço médio é o da carteira toda; a B3 não informa custo por corretora.</p>}
+      {inst !== 'todas' && <ResumoInstituicao inst={inst} linhas={linhas} totalVisivel={totalVisivel} total={total} cotacoes={c.cotacoes} />}
       {filtro === 'incompletos' && <p className="sub">O histórico da B3 não explica a quantidade atual destes ativos (IPO, oferta ou conversão). Abra o ativo para informar o preço médio, ou use “Conferir com a planilha antiga” em Importar.</p>}
       {!linhas.length && <p className="sub">Nenhum ativo com esse filtro.</p>}
 

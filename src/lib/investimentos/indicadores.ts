@@ -81,3 +81,38 @@ export function resumoDecisao(a: Ativo, i: Indicadores, preco: number | null): s
   if (i.distanciaAlvo != null) f.push(i.distanciaAlvo <= 0 ? `Alvo de ${brl(a.alvo)} atingido.` : `Faltam ${pctBR(i.distanciaAlvo)} para o alvo de ${brl(a.alvo)}.`);
   return f;
 }
+
+/** Variação de um conjunto de posições (ex.: a parte numa instituição) em Hoje, 7 dias e 30 dias.
+ *  Usa a quantidade de hoje sobre o preço de referência: último fechamento até a data alvo (Hoje = fechamento anterior).
+ *  `pct` é sobre o valor de referência das posições que tinham preço; renda fixa e Tesouro não entram. */
+export type Periodo = 'dia' | 'semana' | 'mes';
+export interface VariacaoPeriodo { valor: number; pct: number; base: number; cobertos: number; total: number }
+export function variacaoPorPeriodo(
+  partes: { codigo: string; quantidade: number }[],
+  cotacoes: Map<string, Cotacao>,
+  historico: Map<string, { data: string; preco: number }[]>,
+  hoje: string,
+): Record<Periodo, VariacaoPeriodo | null> {
+  const menosDias = (n: number) => new Date(Date.parse(hoje + 'T12:00:00Z') - n * 864e5).toISOString().slice(0, 10);
+  const refEm = (codigo: string, ate: string) => {
+    const h = historico.get(codigo) ?? [];
+    let p: number | null = null;
+    for (const x of h) if (x.data <= ate) p = x.preco; else break; // histórico em ordem crescente de data
+    return p;
+  };
+  const calc = (ref: (codigo: string) => number | null): VariacaoPeriodo | null => {
+    let valor = 0, base = 0, cobertos = 0;
+    for (const { codigo, quantidade } of partes) {
+      const atual = cotacoes.get(codigo)?.preco;
+      const r = ref(codigo);
+      if (atual == null || r == null || !r) continue;
+      valor += (atual - r) * quantidade; base += r * quantidade; cobertos++;
+    }
+    return cobertos ? { valor: r2(valor), pct: base ? valor / base : 0, base: r2(base), cobertos, total: partes.length } : null;
+  };
+  return {
+    dia: calc((c) => cotacoes.get(c)?.anterior ?? null),
+    semana: calc((c) => refEm(c, menosDias(7))),
+    mes: calc((c) => refEm(c, menosDias(30))),
+  };
+}
