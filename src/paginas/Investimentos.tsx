@@ -316,7 +316,7 @@ function ResumoInstituicao({ inst, linhas, totalVisivel, total, cotacoes }: { in
   const periodos: [keyof NonNullable<typeof v>, string][] = [['dia', 'Hoje'], ['semana', '7 dias'], ['mes', '30 dias']];
   return (
     <section className="card resumo-inst" aria-label={`Resumo em ${inst}`}>
-      <div className="entre">
+      <div className="entre" style={{ display: 'flex', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
         <span className="com-logo"><Logo nome={inst} tamanho={18} sempre /><strong>{inst}</strong></span>
         <span className="sub">{pctBR(total ? totalVisivel / total : 0)} do patrimônio</span>
       </div>

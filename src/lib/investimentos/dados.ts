@@ -166,12 +166,14 @@ export async function fechamentosRecentes(codigos: string[], hoje = hojeBrasilia
   const ler = async () => {
     const m = new Map<string, { data: string; preco: number }[]>();
     if (!codigos.length) return m;
-    for (let de = 0; ; de += 1000) {
+    for (let de = 0; de < 20000; de += 1000) {
       const lote = ok(await supabase.from('inv_cotacoes').select('codigo, data, preco').in('codigo', codigos).gte('data', desde)
         .order('data').order('codigo').range(de, de + 999)) as { codigo: string; data: string; preco: number }[];
       for (const x of lote) { const l = m.get(x.codigo) ?? []; l.push({ data: x.data, preco: Number(x.preco) }); m.set(x.codigo, l); }
-      if (lote.length < 1000) return m;
+      if (lote.length < 1000) break;
     }
+    for (const l of m.values()) l.sort((a, b) => a.data.localeCompare(b.data));
+    return m;
   };
   let m = await ler();
   const faltam = codigos.filter((c) => !(m.get(c) ?? []).some((x) => x.data <= alvo));

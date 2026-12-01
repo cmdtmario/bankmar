@@ -285,7 +285,8 @@ def main():
             pg.wait_for_timeout(300)
             pg.locator("select").filter(has_text="Todas").first.select_option("Nubank")
             pg.wait_for_timeout(300)
-            assert pg.get_by_text("Em Nubank").is_visible(), "filtro por instituição não aplicou"
+            assert pg.get_by_role("region", name="Resumo em Nubank").is_visible(), "filtro por instituição não aplicou"
+            assert pg.get_by_text("30 dias").first.is_visible(), "cartão da instituição sem os períodos"
             pg.screenshot(path=str(SAIDA / f"{nome_tam}-46-investimentos-nubank.png"), full_page=True)
             pg.locator("select").filter(has_text="Todas").first.select_option("todas")
             pg.get_by_role("radio", name="Instituição").click()
