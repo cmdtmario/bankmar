@@ -146,7 +146,12 @@ function Resumo({ c, ind }: { c: Carteira; ind: Map<string, Indicadores> }) {
   for (const m of c.manuais) porClasse.set(NOME_CLASSE[m.classe], somaCentavos([porClasse.get(NOME_CLASSE[m.classe]) ?? 0, m.saldo]));
   const classes = [...porClasse.entries()].map(([nome, valor]) => ({ nome, valor })).sort((a, b) => b.valor - a.valor);
   const porInst = new Map<string, number>();
-  for (const a of c.ativos) { const i = a.instituicoes[0] ?? '—'; porInst.set(i, somaCentavos([porInst.get(i) ?? 0, a.mercado])); }
+  // Um ativo pode estar em várias corretoras: cada uma recebe só a sua parte (mesma fonte da aba Ativos).
+  const somaInst = (i: string, v: number) => porInst.set(i, somaCentavos([porInst.get(i) ?? 0, v]));
+  for (const a of c.ativos) {
+    if (a.porInstituicao.length) for (const p of a.porInstituicao) somaInst(p.instituicao, p.valor);
+    else somaInst(a.instituicoes[0] ?? '—', a.mercado);
+  }
   for (const m of c.manuais) porInst.set(c.agrupar(m.instituicao), somaCentavos([porInst.get(c.agrupar(m.instituicao)) ?? 0, m.saldo]));
   const instituicoes = [...porInst.entries()].map(([nome, valor]) => ({ nome, valor })).sort((a, b) => b.valor - a.valor);
   const top10 = c.ativos.slice(0, 10).map((a) => ({ nome: a.codigo, valor: a.mercado, pct: total ? a.mercado / total : 0 }));
