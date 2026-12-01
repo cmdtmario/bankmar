@@ -2,10 +2,11 @@
 // Chamadas:
 //   agendamento (Bearer CRON_SECRET): fechamento do dia para todos os usuários + foto no 1º dia útil;
 //   app (JWT do usuário) {acao:'ao_vivo'}: preço atual, fechamento anterior e índices; grava o dia;
-//   app (JWT do usuário) {acao:'historico', codigos}: carrega até 2 anos de fechamentos diários.
+//   app (JWT do usuário) {acao:'historico', codigos}: carrega até 2 anos de fechamentos diários;
+//   app (JWT do usuário) {acao:'recomendacoes', codigos}: recomendações de analistas, gravadas em inv_recomendacoes.
 // Fonte gratuita, sem chave: Yahoo Finance (atraso de ~15 min, como o GOOGLEFINANCE).
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { INDICES, codigoCotavel, codigosComSaldo, lerYahoo, primeiroDiaUtil, valorDaFoto, type CotacaoAoVivo } from './logica.ts';
+import { INDICES, codigoCotavel, codigosComSaldo, lerRecomendacoes, lerYahoo, primeiroDiaUtil, valorDaFoto, type CotacaoAoVivo, type Recomendacoes } from './logica.ts';
 
 const env = (k: string) => Deno.env.get(k) ?? '';
 const NEGOCIAVEIS = ['acao', 'bdr', 'etf', 'fii'];
@@ -25,6 +26,29 @@ async function cotarVarios(codigos: string[], range: '5d' | '2y') {
     lote.forEach((x, j) => (x ? out.push(x) : falhas.push(codigos[i + j]))); // caso 9: sem cotação mantém a última
   }
   return { out, falhas };
+}
+
+
+// quoteSummary do Yahoo exige cookie + "crumb" (sessão anônima). Pega uma vez por chamada.
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
+async function sessaoYahoo(): Promise<{ cookie: string; crumb: string } | null> {
+  try {
+    const r = await fetch('https://fc.yahoo.com', { headers: { 'User-Agent': UA }, redirect: 'manual' });
+    const cookie = r.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+    await r.body?.cancel();
+    if (!cookie) return null;
+    const c = await fetch('https://query2.finance.yahoo.com/v1/test/getcrumb', { headers: { 'User-Agent': UA, cookie } });
+    const crumb = (await c.text()).trim();
+    return c.ok && crumb && !crumb.includes('<') ? { cookie, crumb } : null;
+  } catch { return null; }
+}
+async function recomendar(codigo: string, s: { cookie: string; crumb: string }): Promise<Recomendacoes | null | 'falha'> {
+  try {
+    const url = `https://query2.finance.yahoo.com/v10/finance/quoteSummary/${encodeURIComponent(codigo + '.SA')}?modules=recommendationTrend,upgradeDowngradeHistory&crumb=${encodeURIComponent(s.crumb)}`;
+    const r = await fetch(url, { headers: { 'User-Agent': UA, cookie: s.cookie } });
+    if (r.status === 404) { await r.body?.cancel(); return null; } // sem cobertura
+    return r.ok ? lerRecomendacoes(codigo, await r.json()) : 'falha';
+  } catch { return 'falha'; }
 }
 
 Deno.serve(async (req) => {
@@ -72,6 +96,25 @@ Deno.serve(async (req) => {
     const { out, falhas } = await cotarVarios(pedidos, '2y');
     await gravar(usuarios[0], out);
     return json({ dias: out.reduce((a, c) => a + c.dias.length, 0), falhas });
+  }
+
+
+  if (!agendado && corpo.acao === 'recomendacoes') {
+    const pedidos = (corpo.codigos ?? []).filter(codigoCotavel).slice(0, 60);
+    const sessao = await sessaoYahoo();
+    if (!sessao) return json({ erro: 'Yahoo Finance indisponível agora' }, 502);
+    const linhas: Record<string, unknown>[] = []; const falhas: string[] = [];
+    for (let i = 0; i < pedidos.length; i += 6) {
+      const lote = await Promise.all(pedidos.slice(i, i + 6).map((c) => recomendar(c, sessao)));
+      lote.forEach((r, j) => {
+        const codigo = pedidos[i + j];
+        if (r === 'falha') { falhas.push(codigo); return; }
+        // Sem cobertura também é gravado, para não perguntar de novo a cada abertura.
+        linhas.push({ user_id: usuarios[0], codigo, compra: r?.compra ?? 0, manter: r?.manter ?? 0, venda: r?.venda ?? 0, casas: r?.casas ?? [], fonte: r?.fonte ?? 'nenhuma', atualizado_em: new Date().toISOString() });
+      });
+    }
+    if (linhas.length) await db.from('inv_recomendacoes').upsert(linhas, { onConflict: 'user_id,codigo' });
+    return json({ gravadas: linhas.length, falhas });
   }
 
   const resultado = { atualizadas: 0, falhas: [] as string[], fotos: 0, cotacoes: [] as Omit<CotacaoAoVivo, 'dias'>[] };

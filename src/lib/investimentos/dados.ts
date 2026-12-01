@@ -181,3 +181,21 @@ export async function fechamentosRecentes(codigos: string[], hoje = hojeBrasilia
   }
   return m;
 }
+
+export type { CasaRecomendacao, Recomendacao } from '../../../supabase/functions/investimentos-diario/logica';
+export interface RecomendacaoAtivo { codigo: string; compra: number; manter: number; venda: number; casas: import('../../../supabase/functions/investimentos-diario/logica').CasaRecomendacao[]; fonte: 'casas' | 'consenso' | 'nenhuma'; atualizado_em: string }
+
+/** Recomendações de analistas guardadas; as que faltam ou têm mais de 20h são renovadas no Yahoo (lotes de 60). */
+export async function recomendacoesDe(codigos: string[]): Promise<Map<string, RecomendacaoAtivo>> {
+  const ler = async () => new Map((ok(await supabase.from('inv_recomendacoes').select('*').in('codigo', codigos)) as RecomendacaoAtivo[]).map((r) => [r.codigo, r]));
+  if (!codigos.length) return new Map();
+  let m = await ler();
+  const velho = Date.now() - 20 * 3600e3;
+  const renovar = codigos.filter((c) => { const r = m.get(c); return !r || Date.parse(r.atualizado_em) < velho; });
+  if (renovar.length) {
+    for (let i = 0; i < renovar.length; i += 60)
+      await supabase.functions.invoke('investimentos-diario', { body: { acao: 'recomendacoes', codigos: renovar.slice(i, i + 60) } });
+    m = await ler();
+  }
+  return m;
+}

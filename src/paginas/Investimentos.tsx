@@ -4,9 +4,9 @@ import { useReducedMotion } from 'framer-motion';
 import { Area, AreaChart, Bar, BarChart, Cell, Line, LineChart, Pie, PieChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { AlertTriangle, CalendarClock, FileUp, RefreshCw, TrendingDown, TrendingUp } from 'lucide-react';
 import { supabase, ok } from '../lib/supabase';
-import { carregarCarteira, importarArquivoB3, registrarFalhaB3, salvarAjuste, cotacoesAoVivo, historicoDe, fechamentosRecentes, INDICES, type Carteira } from '../lib/investimentos/dados';
+import { carregarCarteira, importarArquivoB3, registrarFalhaB3, salvarAjuste, cotacoesAoVivo, historicoDe, fechamentosRecentes, recomendacoesDe, INDICES, type Carteira, type RecomendacaoAtivo } from '../lib/investimentos/dados';
 import { calcular, resumoDecisao, variacaoPorPeriodo, type Indicadores } from '../lib/investimentos/indicadores';
-import { pregaoAberto } from '../../supabase/functions/investimentos-diario/logica';
+import { pregaoAberto, resumoRecomendacao } from '../../supabase/functions/investimentos-diario/logica';
 import { lerArquivoB3, type Classe } from '../lib/investimentos/b3';
 import { NOME_CLASSE, recortar, type Ativo } from '../lib/investimentos/carteira';
 import { lerPlanilhaAntiga, conciliar, type Divergencia } from '../lib/investimentos/planilhaAntiga';
@@ -285,6 +285,21 @@ function ondeEsta(a: Ativo, negociavel: boolean) {
   return p.map((x) => (negociavel ? `${x.instituicao} ${x.quantidade.toLocaleString('pt-BR')}` : x.instituicao)).join(' · ');
 }
 
+/** Selo de recomendação de analistas ("Compra +3"). Ao passar o mouse: cada casa, a nota e a data. */
+const NOME_NOTA = { compra: 'Compra', manter: 'Manter', venda: 'Venda' } as const;
+function textoRecomendacao(r: RecomendacaoAtivo) {
+  const linhas = r.fonte === 'casas'
+    ? r.casas.map((x) => `${x.casa}: ${NOME_NOTA[x.nota]} (${x.original}) · ${dataBR(x.data)}`)
+    : [`Consenso de ${r.compra + r.manter + r.venda} analistas: ${r.compra} compra, ${r.manter} manter, ${r.venda} venda`];
+  return [...linhas, 'Fonte: Yahoo Finance (últimos 12 meses). Não é recomendação do BankMaR.'].join('\n');
+}
+function SeloRecomendacao({ r }: { r: RecomendacaoAtivo | undefined }) {
+  const s = r && r.fonte !== 'nenhuma' ? resumoRecomendacao(r) : null;
+  if (!r || !s) return null;
+  const t = textoRecomendacao(r);
+  return <span className={`selo-rec ${s.nota}`} title={t} aria-label={`Analistas: ${NOME_NOTA[s.nota]} ${s.n}. ${t}`}>{NOME_NOTA[s.nota]} +{s.n}</span>;
+}
+
 /** Cartão da instituição filtrada: total e variação de hoje, 7 e 30 dias (só ativos de bolsa). */
 function ResumoInstituicao({ inst, linhas, totalVisivel, total, cotacoes }: { inst: string; linhas: LinhaAtivo[]; totalVisivel: number; total: number; cotacoes: Carteira['cotacoes'] }) {
   const partes = useMemo(() => linhas.filter((l) => NEGOCIAVEL.includes(l.a.classe)).map((l) => ({ codigo: l.a.codigo, quantidade: l.a.quantidade })), [linhas]);
@@ -337,6 +352,13 @@ function Ativos({ c, ind, onSalvo }: { c: Carteira; ind: Map<string, Indicadores
   const [metrica, setMetrica] = useState<Metrica>('dia');
   const [edit, setEdit] = useState<Ativo | null>(null);
   const [foco, setFoco] = useState<string | null>(null);
+  const [recs, setRecs] = useState<Map<string, RecomendacaoAtivo>>(new Map());
+  const codigosRec = c.ativos.filter((a) => ['acao', 'bdr', 'fii'].includes(a.classe)).map((a) => a.codigo).sort().join(',');
+  useEffect(() => {
+    let vivo = true;
+    if (codigosRec) recomendacoesDe(codigosRec.split(',')).then((m) => vivo && setRecs(m)).catch(() => {});
+    return () => { vivo = false; };
+  }, [codigosRec]);
   const negociavel = (a: Ativo) => NEGOCIAVEL.includes(a.classe);
   const precoDe = (a: Ativo) => (negociavel(a) ? (c.cotacoes.get(a.codigo)?.preco ?? a.preco) : null);
   const total = somaCentavos([c.totalB3, c.totalManual]);
@@ -444,7 +466,7 @@ function Ativos({ c, ind, onSalvo }: { c: Carteira; ind: Map<string, Indicadores
                 return (
                   <li key={l.chave}>
                     <button className="razao-linha" onClick={() => abrir(l)}>
-                      <span className="razao-cod">{a.codigo}{negociavel(a) && a.pm == null && <AlertTriangle size={13} className="icone-alerta" aria-label="sem preço médio" />}{d.onde && <span className="selo-inst">{d.onde}</span>}</span>
+                      <span className="razao-cod">{a.codigo}{negociavel(a) && a.pm == null && <AlertTriangle size={13} className="icone-alerta" aria-label="sem preço médio" />}<SeloRecomendacao r={recs.get(a.codigo)} />{d.onde && <span className="selo-inst">{d.onde}</span>}</span>
                       <span className="razao-valor num">{brl(a.mercado)}</span>
                       <span className="razao-det">{negociavel(a) ? `${a.quantidade.toLocaleString('pt-BR')} × ${p != null ? brl(p) : '—'}` : a.nome.slice(0, 28)}</span>
                       <span className="razao-var num">{pctOuTraco(metricaDe(l))}</span>
@@ -477,7 +499,7 @@ function Ativos({ c, ind, onSalvo }: { c: Carteira; ind: Map<string, Indicadores
                     <tr key={l.chave} className={linhaFoco?.chave === l.chave ? 'focado' : ''} tabIndex={0}
                       onMouseEnter={() => setFoco(l.chave)} onFocus={() => setFoco(l.chave)} onClick={() => abrir(l)}
                       onKeyDown={(e) => { if (e.key === 'Enter') abrir(l); }}>
-                      <td><strong>{a.codigo}</strong>{negociavel(a) && a.pm == null && <AlertTriangle size={13} className="icone-alerta" aria-label="sem preço médio" />}
+                      <td><strong>{a.codigo}</strong>{negociavel(a) && a.pm == null && <AlertTriangle size={13} className="icone-alerta" aria-label="sem preço médio" />}<SeloRecomendacao r={recs.get(a.codigo)} />
                         <div className="sub nome-ativo">{d.qtd}{d.onde && <> · <span className="onde">{d.onde}</span></>}</div></td>
                       <td className="num">{p != null ? brl(p) : <span className="vazio-num">—</span>}</td>
                       <td className="num">{pctOuTraco(i.varDia)}</td>
@@ -494,7 +516,7 @@ function Ativos({ c, ind, onSalvo }: { c: Carteira; ind: Map<string, Indicadores
             ))}
           </table>
         </div>
-        {linhaFoco && <Inspetor a={linhaFoco.a} completo={c.ativos.find((x) => x.codigo === linhaFoco.a.codigo) ?? linhaFoco.a} i={linhaFoco.i} preco={precoDe(linhaFoco.a)} onAbrir={() => abrir(linhaFoco)} />}
+        {linhaFoco && <Inspetor a={linhaFoco.a} completo={c.ativos.find((x) => x.codigo === linhaFoco.a.codigo) ?? linhaFoco.a} i={linhaFoco.i} preco={precoDe(linhaFoco.a)} rec={recs.get(linhaFoco.a.codigo)} onAbrir={() => abrir(linhaFoco)} />}
       </div>
       {edit && <EditarAtivo a={edit} c={c} i={ind.get(edit.codigo)!} onFechar={() => setEdit(null)} onSalvo={() => { setEdit(null); onSalvo(); }} />}
     </>
@@ -518,7 +540,7 @@ function OndeEsta({ a }: { a: Ativo }) {
 }
 
 /** Painel lateral: o resumo de venda do ativo sob o mouse (ou com foco do teclado). */
-function Inspetor({ a, completo, i, preco, onAbrir }: { a: Ativo; completo: Ativo; i: Indicadores; preco: number | null; onAbrir: () => void }) {
+function Inspetor({ a, completo, i, preco, rec, onAbrir }: { a: Ativo; completo: Ativo; i: Indicadores; preco: number | null; rec?: RecomendacaoAtivo; onAbrir: () => void }) {
   const frases = resumoDecisao(a, i, preco);
   return (
     <aside className="inspetor" aria-live="polite">
@@ -533,6 +555,12 @@ function Inspetor({ a, completo, i, preco, onAbrir }: { a: Ativo; completo: Ativ
       </dl>
       <h3 className="inspetor-sec">Onde está</h3>
       <OndeEsta a={completo} />
+      {rec && rec.fonte !== 'nenhuma' && (
+        <>
+          <h3 className="inspetor-sec">Analistas <SeloRecomendacao r={rec} /></h3>
+          <ul className="inspetor-recs">{textoRecomendacao(rec).split('\n').map((t, k) => <li key={k} className={k === textoRecomendacao(rec).split('\n').length - 1 ? 'sub' : ''}>{t}</li>)}</ul>
+        </>
+      )}
       <ul className="inspetor-frases">{frases.slice(i.varDia != null ? 1 : 0).map((f, k) => <li key={k}>{f}</li>)}</ul>
       <button className="pequeno" onClick={onAbrir}>Abrir gráfico e indicadores</button>
     </aside>

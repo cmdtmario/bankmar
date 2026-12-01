@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { primeiroDiaUtil, valorDaFoto } from '../../../supabase/functions/investimentos-diario/logica';
+import { primeiroDiaUtil, valorDaFoto, classificarNota, lerRecomendacoes, resumoRecomendacao } from '../../../supabase/functions/investimentos-diario/logica';
 
 describe('Função diária de investimentos', () => {
   it('1º dia útil do mês gera a foto do mês anterior', () => {
@@ -36,5 +36,52 @@ describe('Cotação ao vivo (Yahoo)', () => {
     expect(pregaoAberto(new Date('2026-11-26T14:00:00Z'))).toBe(true);  // qui 11h
     expect(pregaoAberto(new Date('2026-11-26T12:00:00Z'))).toBe(false); // qui 9h
     expect(pregaoAberto(new Date('2026-11-28T14:00:00Z'))).toBe(false); // sábado
+  });
+});
+
+describe('Recomendações de analistas (Yahoo)', () => {
+  const agora = Date.parse('2026-12-01T12:00:00Z') / 1000;
+  const dia = (s: string) => Date.parse(s + 'T15:00:00Z') / 1000;
+  it('classifica as notas das casas', () => {
+    expect(classificarNota('Outperform')).toBe('compra');
+    expect(classificarNota('Strong Buy')).toBe('compra');
+    expect(classificarNota('Market Outperform')).toBe('compra');
+    expect(classificarNota('Overweight')).toBe('compra');
+    expect(classificarNota('Neutral')).toBe('manter');
+    expect(classificarNota('Market Perform')).toBe('manter');
+    expect(classificarNota('Equal-Weight')).toBe('manter');
+    expect(classificarNota('Underperform')).toBe('venda');
+    expect(classificarNota('Underweight')).toBe('venda');
+    expect(classificarNota('Sell')).toBe('venda');
+    expect(classificarNota('')).toBeNull();
+  });
+  it('usa a última nota de cada casa nos últimos 12 meses', () => {
+    const j = { quoteSummary: { result: [{
+      upgradeDowngradeHistory: { history: [
+        { epochGradeDate: dia('2026-11-20'), firm: 'Itaú BBA', toGrade: 'Outperform' },
+        { epochGradeDate: dia('2026-05-10'), firm: 'Itaú BBA', toGrade: 'Market Perform' },
+        { epochGradeDate: dia('2026-10-01'), firm: 'XP Investimentos', toGrade: 'Buy' },
+        { epochGradeDate: dia('2026-09-15'), firm: 'Bradesco BBI', toGrade: 'Neutral' },
+        { epochGradeDate: dia('2026-08-01'), firm: 'BTG Pactual', toGrade: 'Buy' },
+        { epochGradeDate: dia('2024-01-01'), firm: 'Citi', toGrade: 'Sell' },
+      ] },
+      recommendationTrend: { trend: [{ period: '0m', strongBuy: 9, buy: 0, hold: 0, sell: 0, strongSell: 0 }] },
+    }] } };
+    const r = lerRecomendacoes('PETR4', j, agora)!;
+    expect(r.fonte).toBe('casas');
+    expect([r.compra, r.manter, r.venda]).toEqual([3, 1, 0]);
+    expect(r.casas[0]).toEqual({ casa: 'Itaú BBA', nota: 'compra', original: 'Outperform', data: '2026-11-20' });
+    expect(r.casas.map((c) => c.casa)).not.toContain('Citi');
+    expect(resumoRecomendacao(r)).toEqual({ nota: 'compra', n: 3 });
+  });
+  it('sem casas, usa o consenso do mês; sem nada, null', () => {
+    const j = { quoteSummary: { result: [{ recommendationTrend: { trend: [{ period: '0m', strongBuy: 2, buy: 3, hold: 4, sell: 1, strongSell: 0 }] } }] } };
+    expect(lerRecomendacoes('VALE3', j, agora)).toEqual({ codigo: 'VALE3', compra: 5, manter: 4, venda: 1, casas: [], fonte: 'consenso' });
+    expect(lerRecomendacoes('HGLG11', { quoteSummary: { result: [{}] } }, agora)).toBeNull();
+    expect(lerRecomendacoes('X', { quoteSummary: { result: null, error: { code: 'Not Found' } } }, agora)).toBeNull();
+  });
+  it('empate vai para manter', () => {
+    expect(resumoRecomendacao({ compra: 2, manter: 0, venda: 2 })).toEqual({ nota: 'manter', n: 2 });
+    expect(resumoRecomendacao({ compra: 0, manter: 0, venda: 0 })).toBeNull();
   });
 });

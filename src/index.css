@@ -543,3 +543,8 @@ label.check input { width: 20px; height: 20px; accent-color: var(--ouro); }
 .resumo-inst { margin: 4px 0 10px; }
 .resumo-periodos { grid-template-columns: repeat(3, 1fr); }
 .resumo-periodos dd.sub { font-size: .78rem; margin-top: 0; }
+.selo-rec { margin-left: 6px; font-size: .7rem; font-weight: 600; border-radius: 6px; padding: 1px 6px; vertical-align: 1px; white-space: nowrap; cursor: help; border: 1px solid currentColor; }
+.selo-rec.compra { color: var(--ganho, var(--ok)); }
+.selo-rec.manter { color: #d8b86a; }
+.selo-rec.venda { color: var(--perda, var(--erro)); }
+.inspetor-recs { list-style: none; margin: 4px 0 10px; padding: 0; font-size: .85rem; display: grid; gap: 3px; }

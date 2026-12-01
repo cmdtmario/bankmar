@@ -88,3 +88,57 @@ export function codigosComSaldo(negs: { codigo: string; tipo: string; quantidade
   }
   return [...saldo].filter(([c, x]) => x.q > 1e-6 && codigoCotavel(c) && (!dataPosicao || x.ultimo > dataPosicao)).map(([c]) => c).sort();
 }
+
+// ---------------------------------------------------------------------------
+// Recomendações de analistas (Yahoo Finance: upgradeDowngradeHistory + recommendationTrend).
+
+export type Recomendacao = 'compra' | 'manter' | 'venda';
+export interface CasaRecomendacao { casa: string; nota: Recomendacao; original: string; data: string }
+export interface Recomendacoes { codigo: string; compra: number; manter: number; venda: number; casas: CasaRecomendacao[]; fonte: 'casas' | 'consenso' }
+
+/** Traduz a nota da casa ("Outperform", "Equal-Weight", "Underperform"…) para compra, manter ou venda. */
+export function classificarNota(nota: string): Recomendacao | null {
+  const n = nota.toLowerCase().trim();
+  if (!n) return null;
+  if (/under|sell|reduce|negative|venda/.test(n)) return 'venda';
+  if (/outperform|overweight|buy|accumulate|^add$|positive|top pick|compra/.test(n)) return 'compra';
+  if (/hold|neutral|perform|equal|in-line|in line|sector weight|market weight|mantener|manter|neutro/.test(n)) return 'manter';
+  return null;
+}
+
+/** Lê o quoteSummary do Yahoo. Prefere a última nota de cada casa nos últimos 12 meses;
+ *  sem casas, usa o consenso do mês (recommendationTrend). Sem nada, devolve null. */
+export function lerRecomendacoes(codigo: string, j: unknown, agoraSeg = Date.now() / 1000): Recomendacoes | null {
+  type Hist = { epochGradeDate?: number; firm?: string; toGrade?: string };
+  type Trend = { period?: string; strongBuy?: number; buy?: number; hold?: number; sell?: number; strongSell?: number };
+  const r = (j as { quoteSummary?: { result?: { upgradeDowngradeHistory?: { history?: Hist[] }; recommendationTrend?: { trend?: Trend[] } }[] } })?.quoteSummary?.result?.[0];
+  if (!r) return null;
+  const limite = agoraSeg - 365 * 86400;
+  const ultima = new Map<string, CasaRecomendacao & { t: number }>();
+  for (const h of r.upgradeDowngradeHistory?.history ?? []) {
+    const t = h.epochGradeDate ?? 0;
+    const casa = (h.firm ?? '').trim();
+    const nota = classificarNota(h.toGrade ?? '');
+    if (!casa || !nota || t < limite) continue;
+    const k = casa.toLowerCase();
+    if ((ultima.get(k)?.t ?? -1) < t) ultima.set(k, { casa, nota, original: (h.toGrade ?? '').trim(), data: dataBrasilia(t), t });
+  }
+  if (ultima.size) {
+    const casas = [...ultima.values()].sort((a, b) => b.t - a.t).map(({ t: _t, ...c }) => c);
+    const conta = (n: Recomendacao) => casas.filter((c) => c.nota === n).length;
+    return { codigo, compra: conta('compra'), manter: conta('manter'), venda: conta('venda'), casas, fonte: 'casas' };
+  }
+  const m = (r.recommendationTrend?.trend ?? []).find((x) => x.period === '0m');
+  if (!m) return null;
+  const compra = (m.strongBuy ?? 0) + (m.buy ?? 0), manter = m.hold ?? 0, venda = (m.sell ?? 0) + (m.strongSell ?? 0);
+  return compra + manter + venda ? { codigo, compra, manter, venda, casas: [], fonte: 'consenso' } : null;
+}
+
+/** Resumo do selo: a recomendação com mais casas e quantas ("Compra +3"). Empate vai para manter. */
+export function resumoRecomendacao(r: { compra: number; manter: number; venda: number }): { nota: Recomendacao; n: number } | null {
+  const total = r.compra + r.manter + r.venda;
+  if (!total) return null;
+  if (r.compra > r.manter && r.compra > r.venda) return { nota: 'compra', n: r.compra };
+  if (r.venda > r.manter && r.venda > r.compra) return { nota: 'venda', n: r.venda };
+  return { nota: 'manter', n: r.manter || Math.max(r.compra, r.venda) };
+}
