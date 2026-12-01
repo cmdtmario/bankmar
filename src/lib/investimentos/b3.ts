@@ -7,12 +7,13 @@ export interface ProventoReceber { codigo: string; produto: string; tipo: string
 export type Classe = 'acao' | 'bdr' | 'etf' | 'fii' | 'fundo' | 'renda_fixa' | 'tesouro' | 'coe' | 'previdencia' | 'outro';
 export interface Posicao { classe: Classe; codigo: string; produto: string; instituicao: string; cnpj: string | null; isin: string | null; emissor: string | null; indexador: string | null; vencimento: string | null; quantidade: number; preco: number | null; valor: number | null; valorAplicado: number | null }
 
-export type ArquivoB3 =
-  | { tipo: 'negociacao'; linhas: Negociacao[]; ignoradas: number }
-  | { tipo: 'movimentacao'; linhas: Movimentacao[]; ignoradas: number }
-  | { tipo: 'proventos'; linhas: ProventoReceber[]; ignoradas: number }
-  | { tipo: 'posicao'; linhas: Posicao[]; ignoradas: number }
-  | { tipo: 'recebidos'; linhas: Movimentacao[]; ignoradas: number };
+/** `avisos`: o que não foi lido e por quê (abas ou linhas ignoradas). Nada é descartado sem aparecer aqui. */
+export type ArquivoB3 = { ignoradas: number; avisos: string[] } & (
+  | { tipo: 'negociacao'; linhas: Negociacao[] }
+  | { tipo: 'movimentacao'; linhas: Movimentacao[] }
+  | { tipo: 'proventos'; linhas: ProventoReceber[] }
+  | { tipo: 'posicao'; linhas: Posicao[] }
+  | { tipo: 'recebidos'; linhas: Movimentacao[] });
 
 export class ArquivoB3Error extends Error {}
 
@@ -50,12 +51,24 @@ function tabela(ws: XLSX.WorkSheet): Record<string, Cel>[] {
 }
 const temColunas = (linhas: Record<string, Cel>[], cols: string[]) => linhas.length > 0 && cols.every((c) => c in linhas[0]);
 
-const CLASSE_ABA: Record<string, Classe> = { acoes: 'acao', 'ações': 'acao', bdr: 'bdr', etf: 'etf', 'fundo de investimento': 'fii', 'renda fixa': 'renda_fixa', 'tesouro direto': 'tesouro', coe: 'coe' };
+/** Nome da aba sem acento, caixa ou espaços extras: "Ações " -> "acoes". */
+const normalizar = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+const CLASSE_ABA: [RegExp, Classe][] = [
+  [/^aco(es)?$|^acao$/, 'acao'], [/^bdrs?$/, 'bdr'], [/^etfs?$/, 'etf'],
+  [/^fundos? (de investimentos?|imobiliarios?)$|^fiis?$/, 'fii'], [/^renda fixa$/, 'renda_fixa'],
+  [/^tesouro( direto)?$/, 'tesouro'], [/^coes?$/, 'coe'],
+];
+/** Classe da aba da Posição pelo nome (tolerante a acento, plural e espaços). */
+export const classeDaAba = (aba: string): Classe | null => CLASSE_ABA.find(([r]) => r.test(normalizar(aba)))?.[1] ?? null;
+/** Aba com cara de Posição (produto, instituição e quantidade) mesmo que o nome não seja conhecido. */
+const COLS_POSICAO = ['Produto', 'Instituição', 'Quantidade'];
 
 export function lerArquivoB3(dados: ArrayBuffer | Uint8Array): ArquivoB3 {
   const wb = XLSX.read(dados, { type: 'array' });
   const primeira = tabela(wb.Sheets[wb.SheetNames[0]]);
   let ignoradas = 0;
+  const avisos: string[] = [];
+  const aviso = (n: number, motivo: string) => { if (n) avisos.push(`${n} linha(s) ignorada(s): ${motivo}.`); };
 
   if (temColunas(primeira, COLS.negociacao)) {
     const linhas: Negociacao[] = [];
@@ -70,7 +83,8 @@ export function lerArquivoB3(dados: ArrayBuffer | Uint8Array): ArquivoB3 {
       vistas.set(base, k);
       linhas.push({ data, tipo, mercado: s(r['Mercado']), instituicao: s(r['Instituição']), codigo: codigoBase(s(r['Código de Negociação'])), quantidade: q, preco: n(r['Preço']) ?? 0, valor: n(r['Valor']) ?? 0, chave: `${base}|${k}` });
     }
-    return { tipo: 'negociacao', linhas, ignoradas };
+    aviso(ignoradas, 'sem data, sem Compra/Venda ou sem quantidade');
+    return { tipo: 'negociacao', linhas, ignoradas, avisos };
   }
 
   if (temColunas(primeira, COLS.movimentacao)) {
@@ -86,7 +100,8 @@ export function lerArquivoB3(dados: ArrayBuffer | Uint8Array): ArquivoB3 {
       vistas.set(base, k);
       linhas.push({ data, entrada: /cr[eé]dito/i.test(s(r['Entrada/Saída'])), tipo: s(r['Movimentação']), produto, codigo: codigoDoProduto(produto), instituicao: s(r['Instituição']), quantidade: q, preco: n(r['Preço unitário']), valor: n(r['Valor da Operação']), chave: `${base}|${k}` });
     }
-    return { tipo: 'movimentacao', linhas, ignoradas };
+    aviso(ignoradas, 'sem data ou sem quantidade');
+    return { tipo: 'movimentacao', linhas, ignoradas, avisos };
   }
 
   // Proventos recebidos: viram lançamentos de provento como os da Movimentação (sem duplicar os que já vieram de lá).
@@ -102,7 +117,8 @@ export function lerArquivoB3(dados: ArrayBuffer | Uint8Array): ArquivoB3 {
       linhas.push({ data, entrada: true, tipo: evento, produto, codigo: codigoDoProduto(produto), instituicao: s(r['Instituição']), quantidade: n(r['Quantidade']) ?? 0, preco: n(r['Preço unitário']), valor,
         chave: chave('recebido', data, evento, produto, s(r['Instituição']), valor) });
     }
-    return { tipo: 'recebidos', linhas, ignoradas };
+    aviso(ignoradas, 'sem produto, data de pagamento ou valor');
+    return { tipo: 'recebidos', linhas, ignoradas, avisos };
   }
 
   if (temColunas(primeira, COLS.proventos)) {
@@ -114,19 +130,27 @@ export function lerArquivoB3(dados: ArrayBuffer | Uint8Array): ArquivoB3 {
       const previsao = d(r['Previsão de pagamento']);
       linhas.push({ codigo: codigoDoProduto(produto), produto, tipo: s(r['Tipo']), evento: s(r['Tipo de Evento']), previsao, instituicao: s(r['Instituição']), quantidade: n(r['Quantidade']) ?? 0, valor, chave: chave(produto, s(r['Tipo de Evento']), previsao, s(r['Instituição']), valor) });
     }
-    return { tipo: 'proventos', linhas, ignoradas };
+    aviso(ignoradas, 'sem produto ou valor (linha de total)');
+    return { tipo: 'proventos', linhas, ignoradas, avisos };
   }
 
-  // Posição: uma aba por classe
-  const abasPosicao = wb.SheetNames.filter((a) => CLASSE_ABA[a.toLowerCase()]);
+  // Posição: uma aba por classe. Reconhece pelo nome da aba; aba desconhecida com colunas de posição entra como "outro".
+  const abasPosicao = wb.SheetNames.map((aba) => ({ aba, classe: classeDaAba(aba), linhas: tabela(wb.Sheets[aba]) }))
+    .filter((x) => x.classe || temColunas(x.linhas, COLS_POSICAO));
   if (abasPosicao.length) {
     const linhas: Posicao[] = [];
-    for (const aba of abasPosicao) {
-      const classe = CLASSE_ABA[aba.toLowerCase()];
-      for (const r of tabela(wb.Sheets[aba])) {
+    for (const outra of wb.SheetNames.filter((a) => !abasPosicao.some((x) => x.aba === a))) {
+      const qtd = tabela(wb.Sheets[outra]).length;
+      if (qtd) { ignoradas += qtd; avisos.push(`Aba "${outra}" não reconhecida como posição: ${qtd} linha(s) ignorada(s).`); }
+    }
+    for (const { aba, classe: daAba, linhas: rs } of abasPosicao) {
+      const classe = daAba ?? 'outro';
+      if (!daAba) avisos.push(`Aba "${aba}" com nome desconhecido: lida como "Outros".`);
+      let semQtd = 0;
+      for (const r of rs) {
         const produto = s(r['Produto']);
         const q = n(r['Quantidade']);
-        if (!produto || q == null) { ignoradas++; continue; }
+        if (!produto || q == null) { if (produto) semQtd++; ignoradas++; continue; }
         const codigo = codigoBase(s(r['Código de Negociação']) || s(r['Código']) || s(r['Código ISIN']) || produto);
         const ehFii = classe === 'fii' && /FII|IMOB|FIAGRO|AGRO|INFRA/i.test(produto);
         linhas.push({
@@ -144,11 +168,13 @@ export function lerArquivoB3(dados: ArrayBuffer | Uint8Array): ArquivoB3 {
           valorAplicado: n(r['Valor Aplicado']),
         });
       }
+      if (semQtd) avisos.push(`Aba "${aba}": ${semQtd} linha(s) sem quantidade ignorada(s).`);
     }
-    return { tipo: 'posicao', linhas, ignoradas };
+    return { tipo: 'posicao', linhas, ignoradas, avisos };
   }
+
 
   // caso extremo 10: formato desconhecido — nada é importado
   const cols = Object.keys(primeira[0] ?? {}).join(', ') || '(planilha vazia)';
-  throw new ArquivoB3Error(`Arquivo da B3 não reconhecido. Colunas encontradas: ${cols}. Esperado: Negociação, Movimentação, Posição, Proventos recebidos ou Proventos a receber.`);
+  throw new ArquivoB3Error(`Arquivo da B3 não reconhecido. Abas: ${wb.SheetNames.join(', ')}. Colunas da primeira aba: ${cols}. Esperado: Negociação, Movimentação, Posição, Proventos recebidos ou Proventos a receber.`);
 }

@@ -70,3 +70,21 @@ export function pregaoAberto(agora: Date): boolean {
 }
 
 export const INDICES: Record<string, string> = { IBOV: '^BVSP', DOLAR: 'USDBRL=X', EURO: 'EURBRL=X' };
+
+/** Códigos válidos para cotar (ticker da B3), sem repetição. */
+export const codigoCotavel = (c: string) => /^[A-Z0-9]{4,6}\d{0,2}$/.test(c) && /\d$/.test(c);
+
+/**
+ * Ativos com saldo pelas negociações (compras − vendas > 0). Sem Posição da B3 a carteira é montada por eles,
+ * então precisam de cotação. Com Posição, só entram os negociados depois dela.
+ */
+export function codigosComSaldo(negs: { codigo: string; tipo: string; quantidade: number | string; data: string }[], dataPosicao: string | null): string[] {
+  const saldo = new Map<string, { q: number; ultimo: string }>();
+  for (const n of negs) {
+    const x = saldo.get(n.codigo) ?? { q: 0, ultimo: '' };
+    x.q += (n.tipo === 'Compra' ? 1 : -1) * Number(n.quantidade);
+    if (n.data > x.ultimo) x.ultimo = n.data;
+    saldo.set(n.codigo, x);
+  }
+  return [...saldo].filter(([c, x]) => x.q > 1e-6 && codigoCotavel(c) && (!dataPosicao || x.ultimo > dataPosicao)).map(([c]) => c).sort();
+}

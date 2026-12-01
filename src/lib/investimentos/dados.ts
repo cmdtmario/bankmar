@@ -53,8 +53,13 @@ export async function importarArquivoB3(arq: ArquivoB3, nome: string): Promise<{
     ok(await supabase.from('inv_posicoes').delete().eq('data_ref', dataRef));
     novas = await inserirEmLotes('inv_posicoes', arq.linhas.map((p) => ({ data_ref: dataRef, classe: p.classe, codigo: p.codigo, produto: p.produto, instituicao: p.instituicao, cnpj: p.cnpj, isin: p.isin, emissor: p.emissor, indexador: p.indexador, vencimento: p.vencimento, quantidade: p.quantidade, preco: p.preco, valor: p.valor, valor_aplicado: p.valorAplicado })));
   }
-  ok(await supabase.from('import_log').insert({ tipo: `b3_${arq.tipo}`, arquivo: nome, importadas: novas, ignoradas: arq.ignoradas + (arq.linhas.length - novas), detalhes: { linhas: arq.linhas.length, dataRef } }));
+  ok(await supabase.from('import_log').insert({ tipo: `b3_${arq.tipo}`, arquivo: nome, importadas: novas, ignoradas: arq.ignoradas + (arq.linhas.length - novas), detalhes: { linhas: arq.linhas.length, dataRef, avisos: arq.avisos } }));
   return { novas, total: arq.linhas.length, dataRef };
+}
+
+/** Arquivo rejeitado (formato não reconhecido ou erro ao gravar) também fica no histórico de importações. */
+export async function registrarFalhaB3(nome: string, erro: string) {
+  await supabase.from('import_log').insert({ tipo: 'b3_falha', arquivo: nome, importadas: 0, ignoradas: 0, detalhes: { erro: erro.slice(0, 500) } });
 }
 
 export interface SaldoManual { id: string; instituicao: string; produto: string; classe: Classe; competencia: string; saldo: number; aportes: number | null }
@@ -132,9 +137,10 @@ export async function salvarAjuste(codigo: string, campos: { preco_medio?: numbe
   ok(await supabase.from('inv_ajustes').upsert({ codigo, ...campos }, { onConflict: 'user_id,codigo' }));
 }
 
-/** RF-62: cotação ao vivo (atraso de ~15 min). Também grava o dia no histórico. */
-export async function cotacoesAoVivo(): Promise<{ cotacoes: Map<string, Cotacao>; falhas: string[] }> {
-  const { data, error } = await supabase.functions.invoke('investimentos-diario', { body: { acao: 'ao_vivo' } });
+/** RF-62: cotação ao vivo (atraso de ~15 min). Também grava o dia no histórico.
+ *  `codigos`: ativos negociáveis da carteira — inclui os montados pelas negociações, que não estão na Posição. */
+export async function cotacoesAoVivo(codigos: string[] = []): Promise<{ cotacoes: Map<string, Cotacao>; falhas: string[] }> {
+  const { data, error } = await supabase.functions.invoke('investimentos-diario', { body: { acao: 'ao_vivo', codigos } });
   if (error) throw new Error('Não foi possível buscar as cotações agora. Os valores mostrados são os da última atualização.');
   const r = data as { cotacoes: { codigo: string; preco: number; anterior: number | null; hora: string }[]; falhas: string[] };
   const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());

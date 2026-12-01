@@ -5,7 +5,7 @@
 //   app (JWT do usuário) {acao:'historico', codigos}: carrega até 2 anos de fechamentos diários.
 // Fonte gratuita, sem chave: Yahoo Finance (atraso de ~15 min, como o GOOGLEFINANCE).
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { INDICES, lerYahoo, primeiroDiaUtil, valorDaFoto, type CotacaoAoVivo } from './logica.ts';
+import { INDICES, codigoCotavel, codigosComSaldo, lerYahoo, primeiroDiaUtil, valorDaFoto, type CotacaoAoVivo } from './logica.ts';
 
 const env = (k: string) => Deno.env.get(k) ?? '';
 const NEGOCIAVEIS = ['acao', 'bdr', 'etf', 'fii'];
@@ -36,8 +36,10 @@ Deno.serve(async (req) => {
   const agendado = Boolean(env('CRON_SECRET')) && auth === `Bearer ${env('CRON_SECRET')}`;
   let usuarios: string[];
   if (agendado) {
+    // Quem tem Posição ou só negociações (carteira montada pelo histórico).
     const { data } = await db.from('inv_posicoes').select('user_id');
-    usuarios = [...new Set((data ?? []).map((x) => x.user_id as string))];
+    const { data: neg } = await db.from('inv_negociacoes').select('user_id').limit(1000);
+    usuarios = [...new Set([...(data ?? []), ...(neg ?? [])].map((x) => x.user_id as string))];
   } else {
     const { data } = await db.auth.getUser(auth.replace(/^Bearer /, ''));
     if (!data.user) return json({ erro: 'não autorizado' }, 401);
@@ -47,11 +49,22 @@ Deno.serve(async (req) => {
     const linhas = cots.flatMap((c) => c.dias.map((d) => ({ user_id: uid, codigo: c.codigo, data: d.data, preco: d.preco, fonte: 'yahoo', atualizado_em: new Date().toISOString() })));
     for (let i = 0; i < linhas.length; i += 1000) await db.from('inv_cotacoes').upsert(linhas.slice(i, i + 1000), { onConflict: 'user_id,codigo,data' });
   };
-  const codigosDe = async (uid: string) => {
+  const negociacoesDe = async (uid: string) => {
+    const out: { codigo: string; tipo: string; quantidade: number; data: string }[] = [];
+    for (let de = 0; ; de += 1000) {
+      const { data } = await db.from('inv_negociacoes').select('codigo, tipo, quantidade, data').eq('user_id', uid).order('id').range(de, de + 999);
+      out.push(...(data ?? []));
+      if ((data ?? []).length < 1000) return out;
+    }
+  };
+  // Posição mais recente + ativos com saldo pelas negociações depois dela (ou todos, sem Posição) + os pedidos pelo app.
+  const codigosDe = async (uid: string, pedidos: string[]) => {
     const { data: ult } = await db.from('inv_posicoes').select('data_ref').eq('user_id', uid).order('data_ref', { ascending: false }).limit(1);
-    if (!ult?.length) return { pos: [], codigos: [] as string[] };
-    const { data: pos } = await db.from('inv_posicoes').select('*').eq('user_id', uid).eq('data_ref', ult[0].data_ref);
-    return { pos: pos ?? [], codigos: [...new Set((pos ?? []).filter((p) => NEGOCIAVEIS.includes(p.classe)).map((p) => p.codigo as string))] };
+    const dataRef = ult?.[0]?.data_ref ?? null;
+    const { data: pos } = dataRef ? await db.from('inv_posicoes').select('*').eq('user_id', uid).eq('data_ref', dataRef) : { data: [] };
+    const daPosicao = (pos ?? []).filter((p) => NEGOCIAVEIS.includes(p.classe)).map((p) => p.codigo as string);
+    const derivados = codigosComSaldo(await negociacoesDe(uid), dataRef);
+    return { pos: pos ?? [], codigos: [...new Set([...daPosicao, ...derivados, ...pedidos.filter(codigoCotavel)])].slice(0, 300) };
   };
 
   if (!agendado && corpo.acao === 'historico') {
@@ -63,7 +76,7 @@ Deno.serve(async (req) => {
 
   const resultado = { atualizadas: 0, falhas: [] as string[], fotos: 0, cotacoes: [] as Omit<CotacaoAoVivo, 'dias'>[] };
   for (const uid of usuarios) {
-    const { pos, codigos } = await codigosDe(uid);
+    const { pos, codigos } = await codigosDe(uid, agendado ? [] : (corpo.codigos ?? []));
     const { out, falhas } = await cotarVarios([...codigos, ...Object.keys(INDICES)], '5d');
     await gravar(uid, out);
     resultado.atualizadas += out.length;

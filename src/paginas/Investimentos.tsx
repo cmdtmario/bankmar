@@ -4,10 +4,10 @@ import { useReducedMotion } from 'framer-motion';
 import { Area, AreaChart, Bar, BarChart, Cell, Line, LineChart, Pie, PieChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { AlertTriangle, CalendarClock, FileUp, RefreshCw, TrendingDown, TrendingUp } from 'lucide-react';
 import { supabase, ok } from '../lib/supabase';
-import { carregarCarteira, importarArquivoB3, salvarAjuste, cotacoesAoVivo, historicoDe, INDICES, type Carteira } from '../lib/investimentos/dados';
+import { carregarCarteira, importarArquivoB3, registrarFalhaB3, salvarAjuste, cotacoesAoVivo, historicoDe, INDICES, type Carteira } from '../lib/investimentos/dados';
 import { calcular, resumoDecisao, type Indicadores } from '../lib/investimentos/indicadores';
 import { pregaoAberto } from '../../supabase/functions/investimentos-diario/logica';
-import { lerArquivoB3, ArquivoB3Error, type Classe } from '../lib/investimentos/b3';
+import { lerArquivoB3, type Classe } from '../lib/investimentos/b3';
 import { NOME_CLASSE, recortar, type Ativo } from '../lib/investimentos/carteira';
 import { lerPlanilhaAntiga, conciliar, type Divergencia } from '../lib/investimentos/planilhaAntiga';
 import { brl, dataBR, pctBR, somaCentavos, competenciaDe, hojeBrasilia, somaMeses, nomeMes } from '../lib/formato';
@@ -59,7 +59,7 @@ export function Investimentos() {
   const aoVivo = useCallback(async (avisar: boolean) => {
     if (!base.current?.temDados) return;
     try {
-      const r = await cotacoesAoVivo();
+      const r = await cotacoesAoVivo(base.current.ativos.filter((a) => NEGOCIAVEL.includes(a.classe)).map((a) => a.codigo));
       base.current = base.current.comCotacoes(r.cotacoes);
       setC(base.current);
       setVivo({ hora: new Date().toISOString(), aberto: pregaoAberto(new Date()) });
@@ -103,6 +103,7 @@ function FaixaMercado({ c, ind, vivo }: { c: Carteira; ind: Map<string, Indicado
   const hoje = somaCentavos([...ind.values()].map((i) => i.varDiaValor ?? 0));
   const antes = c.totalB3 - hoje;
   const ultima = [...c.cotacoes.values()].map((x) => x.hora ?? '').sort().pop();
+  const semPreco = c.ativos.filter((a) => NEGOCIAVEL.includes(a.classe) && a.preco == null).map((a) => a.codigo);
   return (
     <section className="faixa" aria-label="Mercado hoje">
       <div className="faixa-item">
@@ -126,6 +127,7 @@ function FaixaMercado({ c, ind, vivo }: { c: Carteira; ind: Map<string, Indicado
           : `Pregão fechado · variação do último pregão${ultima ? ` · cotações de ${horaBR(ultima)}` : ''}`}
         {c.dataPosicao && ` · posição B3 de ${dataBR(c.dataPosicao)}`}
       </p>
+      {semPreco.length > 0 && <p className="aviso" style={{ margin: '6px 0 0' }}>{semPreco.length} ativo(s) sem cotação ({semPreco.slice(0, 8).join(', ')}{semPreco.length > 8 ? '…' : ''}): o valor deles fica fora do patrimônio até a próxima atualização de <strong>Cotações</strong>.</p>}
       {c.derivados.length > 0 && <p className="aviso" style={{ margin: '6px 0 0' }}>{c.derivados.length} ativo(s) montados pelas suas negociações{c.dataPosicao ? ` depois da posição de ${dataBR(c.dataPosicao)}` : ', porque ainda não há arquivo de Posição'}. Para conferir as quantidades, importe a <strong>Posição</strong> da B3 (Extratos → Posição).</p>}
     </section>
   );
@@ -649,9 +651,11 @@ function Importar({ c, onImportado }: { c: Carteira; onImportado: () => void }) 
       try {
         const arq = lerArquivoB3(new Uint8Array(await f.arrayBuffer()));
         const r = await importarArquivoB3(arq, f.name);
-        msgs.push(`${f.name}: ${({ negociacao: 'negociação', movimentacao: 'movimentação', posicao: 'posição', proventos: 'proventos a receber', recebidos: 'proventos recebidos (sem repetir os da Movimentação)' } as Record<string, string>)[arq.tipo] ?? arq.tipo} — ${r.novas} nova(s) de ${r.total} linha(s)${r.dataRef ? `, posição de ${dataBR(r.dataRef)}` : ''}.`);
+        msgs.push(`${f.name}: ${({ negociacao: 'negociação', movimentacao: 'movimentação', posicao: 'posição', proventos: 'proventos a receber', recebidos: 'proventos recebidos (sem repetir os da Movimentação)' } as Record<string, string>)[arq.tipo] ?? arq.tipo} — ${r.novas} nova(s) de ${r.total} linha(s)${r.dataRef ? `, posição de ${dataBR(r.dataRef)}` : ''}.${arq.avisos.length ? ' ' + arq.avisos.join(' ') : ''}`);
       } catch (e) {
-        msgs.push(`${f.name}: ${e instanceof ArquivoB3Error ? e.message : String(e)} Nada deste arquivo foi gravado.`);
+        const texto = e instanceof Error ? e.message : String(e);
+        msgs.push(`${f.name}: ${texto} Nada deste arquivo foi gravado.`);
+        await registrarFalhaB3(f.name, texto).catch(() => undefined);
       }
     }
     setResultados(msgs);
