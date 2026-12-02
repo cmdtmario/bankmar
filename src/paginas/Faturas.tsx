@@ -70,7 +70,7 @@ export function Faturas() {
       const salvas = await senhasParaTentar(k?.apelido);
       const itens = await extrairItens(arq,
         async (errada) => window.prompt(errada ? 'Senha incorreta. Tente de novo:' : salvas.length ? 'Este PDF tem senha e nenhuma das senhas guardadas neste aparelho serviu. Digite a senha:' : 'Este PDF tem senha. Digite para abrir:'),
-        salvas, (s) => { digitada = s; });
+        salvas, (s) => { digitada = s; }, (m) => setAviso(m || null));
       const texto = itens.map((i) => i.s).join(' ');
       const ativos = c.cartoes.filter((x) => x.ativo);
       let lida: FaturaLida;

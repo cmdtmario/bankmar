@@ -378,6 +378,28 @@ def main():
             pg.wait_for_timeout(600)
             assert not pg.get_by_text("Pensando…").count(), "resposta chegou"
             pg.screenshot(path=str(SAIDA / f"{nome_tam}-83-personal.png"), full_page=True)
+            # fatura em PDF sem texto (letras como imagem): lida por OCR no navegador
+            from PIL import Image, ImageDraw, ImageFont
+            img = Image.new("RGB", (1240, 1754), "white")
+            dr = ImageDraw.Draw(img)
+            fonte = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 30)
+            for yy, tx in [(120, "Data de Vencimento"), (165, "20/12/2026"), (260, "CARTAO 4444****4321"),
+                           (400, "28/11/2026   LOJA EXEMPLO        R$ 179,99"), (460, "29/11/2026   PADARIA CENTRAL     R$ 20,01"),
+                           (560, "Total da sua fatura   R$ 200,00")]:
+                dr.text((100, yy), tx, fill="black", font=fonte)
+            pdf_img = "/tmp/fatura-imagem-e2e.pdf"
+            img.save(pdf_img, "PDF", resolution=150)
+            pg.goto(BASE + "/faturas")
+            pg.wait_for_load_state("networkidle")
+            pg.locator(".importar-auto input[type=file]").set_input_files(pdf_img)
+            dlg = pg.get_by_role("dialog")
+            dlg.wait_for(timeout=90000)
+            pg.wait_for_timeout(500)
+            assert dlg.get_by_text("LOJA EXEMPLO").first.is_visible(), "OCR leu o lançamento: " + dlg.inner_text()[:600]
+            assert "Inter Black" in dlg.inner_text(), "achou o cartão pelo final"
+            pg.screenshot(path=str(SAIDA / f"{nome_tam}-74-fatura-ocr.png"))
+            pg.keyboard.press("Escape")
+            pg.get_by_role("button", name="Fechar sem salvar").click()
             # faturas: lançamento manual criado sem querer pode ser removido; motivo de não confirmar aparece
             pg.goto(BASE + "/faturas")
             pg.wait_for_load_state("networkidle")

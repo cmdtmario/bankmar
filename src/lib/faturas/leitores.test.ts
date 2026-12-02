@@ -134,3 +134,30 @@ describe('Leitor genérico (cartões sem leitor próprio)', () => {
     ]);
   });
 });
+
+describe('Leitor genérico — faturas lidas por OCR (Inter, Santander)', () => {
+  // palavras soltas, como o OCR devolve; valores e nomes fictícios
+  const w = (p: number, x: number, y: number, s: string) => ({ p, x, y, s });
+  const inter = [
+    w(1, 40, 100, 'Data'), w(1, 70, 100, 'de'), w(1, 85, 100, 'Vencimento'), w(1, 40, 112, '07/12/2026'),
+    w(1, 40, 140, 'Total'), w(1, 62, 140, 'a'), w(1, 70, 140, 'pagar'), w(1, 300, 140, 'R$'), w(1, 315, 140, '182,62'),
+    w(1, 40, 160, 'CARTÃO'), w(1, 80, 160, '5361****5304'),
+    w(3, 33, 316, '28'), w(3, 43, 316, 'de'), w(3, 53, 316, 'nov.'), w(3, 68, 316, '2026'), w(3, 104, 316, 'LOJA'), w(3, 121, 316, 'EXEMPLO'),
+    w(3, 400, 314, '-'), w(3, 524, 317, 'R$'), w(3, 536, 317, '179,99'),
+    w(3, 33, 340, 'Total'), w(3, 60, 340, 'da'), w(3, 75, 340, 'sua'), w(3, 90, 340, 'fatura'), w(3, 536, 340, '179,99'),
+  ];
+  it('data por extenso, traço de coluna vazia e total que bate com a soma', () => {
+    const r = lerGenerico(inter);
+    expect(r.linhas).toEqual([{ data: '2026-11-28', descricao: 'LOJA EXEMPLO', parcelaAtual: null, parcelasTotal: null, valor: 179.99 }]);
+    expect([r.vencimento, r.final4, r.totalEsperado]).toEqual(['2026-12-07', '5304', 179.99]);
+  });
+  it('final mascarado com X e parcelas', () => {
+    const r = lerGenerico([
+      w(1, 10, 10, 'NOME'), w(1, 111, 10, '4258'), w(1, 135, 10, 'XXXX'), w(1, 160, 10, 'XXXX'), w(1, 185, 10, '8430'),
+      w(1, 10, 30, 'Vencimento'), w(1, 80, 30, '08/12/2026'),
+      w(3, 34, 454, '02/12'), w(3, 53, 453, 'COMPRA'), w(3, 80, 453, 'A'), w(3, 169, 454, '12/12'), w(3, 208, 454, '233,33'),
+    ]);
+    expect(r.final4).toBe('8430');
+    expect(r.linhas[0]).toMatchObject({ data: '2025-12-02', parcelaAtual: 12, parcelasTotal: 12, valor: 233.33 });
+  });
+});

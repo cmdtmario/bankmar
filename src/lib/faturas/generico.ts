@@ -38,19 +38,27 @@ function acharVencimento(linhas: Linha[]): string | null {
   return null;
 }
 
-function acharTotal(linhas: Linha[]): number | null {
-  const rotulos = [/total (desta|da) fatura/i, /valor total (desta |da )?fatura/i, /total a pagar/i, /valor da fatura/i, /pagamento total/i];
+/** Valores ao lado dos rótulos de total, na ordem de preferência. */
+function totaisCandidatos(linhas: Linha[]): number[] {
+  const rotulos = [/total (desta|da|da sua) fatura/i, /valor total (desta |da )?fatura/i, /saldo desta fatura/i, /total a pagar/i, /valor da fatura/i, /pagamento total/i, /despesas do m[eê]s/i, /valor total/i];
+  const out: number[] = [];
   for (const re of rotulos) {
     for (let i = 0; i < linhas.length; i++) {
       if (!re.test(linhas[i].texto)) continue;
       for (const l of [linhas[i], linhas[i + 1]].filter(Boolean)) {
         const depois = l === linhas[i] ? l.texto.split(re).pop() ?? '' : l.texto;
         const m = depois.match(/(\d{1,3}(?:\.\d{3})*,\d{2})/);
-        if (m) return parseValorBR(m[1]);
+        if (m) { out.push(parseValorBR(m[1])!); break; }
       }
     }
   }
-  return null;
+  return out;
+}
+/** Total da fatura: se algum rótulo de total bate com a soma dos lançamentos, é ele; senão, o primeiro encontrado. */
+function acharTotal(linhas: Linha[], soma?: number): number | null {
+  const c = totaisCandidatos(linhas);
+  if (soma != null) { const igual = c.find((v) => Math.abs(v - soma) < 0.011); if (igual != null) return igual; }
+  return c[0] ?? null;
 }
 
 const RE_DATA_ITEM = /^(\d{2}\/\d{2}(\/\d{2,4})?|\d{1,2}\s+(JAN|FEV|FEB|MAR|ABR|APR|MAI|MAY|JUN|JUL|AGO|AUG|SET|SEP|OUT|OCT|NOV|DEZ|DEC)\.?)(\s|$)/i;
@@ -76,6 +84,8 @@ export function segmentos(itens: TextItem[]): { p: number; x: number; y: number;
       }
       if (!atual) continue;
       if (/^R\$$/.test(t)) continue;
+      // "-" sozinho numa coluna vazia (ex.: Beneficiário) não é sinal de crédito: só vale colado no valor
+      if (/^[-−—]$/.test(t) && (l.partes[k + 1]?.x ?? Infinity) - l.partes[k].x > 25) continue;
       atual.push(t);
       if (RE_VALOR_ITEM.test(t) && atual.length > 2) {
         // valor em dólar seguido do valor em reais: fica com o último valor encostado
@@ -97,7 +107,31 @@ function linhasDoPdfItens(itens: TextItem[], tol = 3) {
     const l = out.find((o) => o.p === it.p && Math.abs(o.y - it.y) <= tol);
     if (l) l.partes.push(it); else out.push({ p: it.p, y: it.y, partes: [it] });
   }
-  for (const l of out) l.partes.sort((a, b) => a.x - b.x);
+  for (const l of out) { l.partes.sort((a, b) => a.x - b.x); l.partes = juntarDatasPorExtenso(l.partes); }
+  return out;
+}
+
+const RE_MES = /^(jan|fev|feb|mar|abr|apr|mai|may|jun|jul|ago|aug|set|sep|out|oct|nov|dez|dec)[a-zç]*\.?$/i;
+/**
+ * "28 de nov. 2026" (em um item ou em palavras separadas, como sai do OCR) vira "28/11/2026",
+ * para a data do lançamento ser reconhecida como as outras.
+ */
+export function juntarDatasPorExtenso(partes: TextItem[]): TextItem[] {
+  const out: TextItem[] = [];
+  for (let k = 0; k < partes.length; k++) {
+    const t = partes[k].s.trim();
+    const inteiro = t.match(/^(\d{1,2})\s+(?:de\s+)?([a-zç]{3,9})\.?(?:\s+(?:de\s+)?(\d{4}))?(\s.*)?$/i);
+    if (inteiro && RE_MES.test(inteiro[2]) && MESES[inteiro[2].slice(0, 3).toUpperCase()] && (inteiro[3] || /\s+de\s+/i.test(t))) {
+      out.push({ ...partes[k], s: `${inteiro[1].padStart(2, '0')}/${MESES[inteiro[2].slice(0, 3).toUpperCase()]}${inteiro[3] ? `/${inteiro[3]}` : ''}${inteiro[4] ?? ''}` });
+      continue;
+    }
+    if (/^\d{1,2}$/.test(t) && /^de$/i.test(partes[k + 1]?.s.trim() ?? '') && RE_MES.test(partes[k + 2]?.s.trim() ?? '')) {
+      const mes = MESES[partes[k + 2].s.trim().slice(0, 3).toUpperCase()];
+      const ano = /^\d{4}$/.test(partes[k + 3]?.s.trim() ?? '') ? partes[k + 3].s.trim() : null;
+      if (mes) { out.push({ ...partes[k], s: `${t.padStart(2, '0')}/${mes}${ano ? `/${ano}` : ''}` }); k += ano ? 3 : 2; continue; }
+    }
+    out.push(partes[k]);
+  }
   return out;
 }
 
@@ -106,7 +140,9 @@ export function lerGenerico(itens: TextItem[]): FaturaLida {
   const vencimento = acharVencimento(linhas);
   if (!vencimento) throw new LeitorError('Não encontrei a data de vencimento neste PDF. Use "Colar texto" ou "Lançar à mão".');
   const finalItem = itens.find((i) => RE_FINAL_CARTAO.test(i.s)) ?? itens.find((i) => /final\s*\d{4}/i.test(i.s));
-  const final4 = finalItem ? (finalItem.s.match(RE_FINAL_CARTAO)?.[1] ?? finalItem.s.match(/final\s*(\d{4})/i)?.[1] ?? null) : null;
+  // também "4258 XXXX XXXX 8430" e "5361****5304" (o primeiro que aparece é o do titular)
+  const mascarado = linhas.map((l) => l.texto.match(/\d[\d\s]{0,6}[X*•x+"'·]{2,}[\sX*•x+"'·.]*?(\d{4})\b/)).find(Boolean);
+  const final4 = finalItem ? (finalItem.s.match(RE_FINAL_CARTAO)?.[1] ?? finalItem.s.match(/final\s*(\d{4})/i)?.[1] ?? null) : mascarado?.[1] ?? null;
 
   const lidas: LinhaFatura[] = [];
   const vistas = new Set<string>();
@@ -137,7 +173,7 @@ export function lerGenerico(itens: TextItem[]): FaturaLida {
   }
   if (!lidas.length) throw new LeitorError('Não reconheci lançamentos neste PDF (layout diferente). Use "Colar texto" e me envie uma fatura de amostra para criar o leitor deste banco.');
   return {
-    emissor: 'generico', final4, vencimento, totalEsperado: acharTotal(linhas),
+    emissor: 'generico', final4, vencimento, totalEsperado: acharTotal(linhas, Math.round(lidas.reduce((t, l) => t + l.valor, 0) * 100) / 100),
     origemTotal: 'Total impresso na fatura (leitor genérico: se houver saldo anterior, pagamento ou crédito fora do detalhamento, justifique a diferença)',
     linhas: lidas,
   };

@@ -4,11 +4,11 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
+    "dev": "node scripts/copiar-ocr.mjs && vite",
+    "build": "node scripts/copiar-ocr.mjs && tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "e2e:server": "VITE_SUPABASE_URL=https://demo.supabase.co VITE_SUPABASE_ANON_KEY=demo vite --port 5179 --strictPort",
+    "e2e:server": "node scripts/copiar-ocr.mjs && VITE_SUPABASE_URL=https://demo.supabase.co VITE_SUPABASE_ANON_KEY=demo vite --port 5179 --strictPort",
     "e2e": "python3 tests/e2e/with_server.py --server 'npm run e2e:server' --port 5179 --timeout 60 -- python3 tests/e2e/telas.py",
     "build:demo": "node scripts/build-demo.mjs"
   },
@@ -25,7 +25,9 @@
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.7",
     "recharts": "^3.11.1",
-    "xlsx": "^0.18.5"
+    "tesseract.js": "^5.1.1",
+    "xlsx": "^0.18.5",
+    "@tesseract.js-data/por": "^1.0.0"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",

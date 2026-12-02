@@ -16,7 +16,7 @@ export default defineConfig(({ mode }) => mode === 'demo' ? {
       srcDir: 'src',
       filename: 'sw.ts',
       registerType: 'autoUpdate',
-      injectManifest: { maximumFileSizeToCacheInBytes: 6 * 1024 * 1024 },
+      injectManifest: { maximumFileSizeToCacheInBytes: 6 * 1024 * 1024, globIgnores: ['ocr/**', 'exercicios/**'] },
       manifest: {
         name: 'BankMaR',
         short_name: 'BankMaR',
