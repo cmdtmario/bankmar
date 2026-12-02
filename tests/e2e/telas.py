@@ -451,6 +451,9 @@ def main():
             pg.goto(BASE + "/cartoes")
             pg.wait_for_load_state("networkidle")
             assert pg.get_by_text("Cartão Antigo").count() == 0, "cartão cancelado não deveria aparecer na lista principal"
+            assert pg.get_by_text("Chegou na sala? Use").is_visible(), "qual cartão usar na sala VIP"
+            pg.get_by_role("button", name="Ver a ordem completa").click()
+            pg.screenshot(path=str(SAIDA / f"{nome_tam}-49-salas-vip.png"), full_page=True)
             pg.locator(".razao-linha", has_text="Itaú Azul").first.click()
             assert pg.get_by_role("dialog").get_by_text("3 de 4", exact=True).is_visible(), "contador de sala VIP"
             assert pg.get_by_text("Sala VIP: 2 acessos por ano").first.is_visible(), "mudança de benefício"

@@ -6,7 +6,7 @@ import {
   carregarCartoes, salvarCartao, desativarCartao, reativarCartao, usarVip, removerUsoVip, salvarIsencao, removerIsencao,
   decidirBeneficio, checarBeneficiosAgora, importarCartoesPlanilha, type DadosCartoes, type IsencaoDb,
 } from '../lib/dadosCartoes';
-import { acessosVip, progressoIsencao, lerAbaCartoes, type Isencao } from '../lib/cartoes';
+import { acessosVip, progressoIsencao, lerAbaCartoes, recomendarVip, type Isencao } from '../lib/cartoes';
 import { carregarCarteira } from '../lib/investimentos/dados';
 import { brl, dataBR, hojeBrasilia, pctBR } from '../lib/formato';
 import { Carregando, Erro, Modal, numeroDe, useAcao, useCadastros } from '../ui/comum';
@@ -68,6 +68,7 @@ export function Cartoes() {
           {d.pendentes.length > 0 && (
             <div className="aviso"><AlertTriangle size={15} aria-hidden="true" /> {d.pendentes.length === 1 ? 'A página de benefícios de 1 cartão mudou.' : `As páginas de benefícios de ${d.pendentes.length} cartões mudaram.`} Abra o cartão para ver o que mudou e aprovar.</div>
           )}
+          <SalasVip d={d} ativos={ativos} hoje={hoje} onMudou={depois} onAbrir={(id) => setAberto(id)} />
           {!d.cartoes.length && <p className="sub">Nenhum cartão. Cadastre um ou importe a aba CARTÕES da planilha logo abaixo.</p>}
           <ul className="razao">
             {ativos.map((c) => {
@@ -313,3 +314,62 @@ function EditarCartao({ c, contas, hoje, onFechar, onSalvo }: { c: Partial<Carta
   );
 }
 
+
+// ---------------------------------------------------------------------------
+// Salas VIP: resumo e qual cartão usar primeiro (para decidir na porta da sala)
+function SalasVip({ d, ativos, hoje, onMudou, onAbrir }: { d: DadosCartoes; ativos: Cartao[]; hoje: string; onMudou: () => Promise<void> | void; onAbrir: (id: string) => void }) {
+  const [verTodos, setVerTodos] = useState(false);
+  const [feito, setFeito] = useState<string | null>(null);
+  const { erro, ocupado, rodar } = useAcao();
+  const recs = recomendarVip(ativos.map((c) => ({ id: c.id, apelido: c.apelido, total: c.vip_acessos ?? null, renovacao: c.vip_renovacao ?? null, obs: c.vip_obs ?? null })), d.usos, hoje);
+  if (!recs.length) return null;
+  const usaveis = recs.filter((r) => r.ilimitado || (r.disponiveis ?? 0) > 0);
+  const primeiro = usaveis[0];
+  const somaLimitados = recs.reduce((s, r) => s + (r.ilimitado ? 0 : r.disponiveis ?? 0), 0);
+  const ilimitados = recs.filter((r) => r.ilimitado).length;
+  const aVencer = recs.filter((r) => r.perdaPrevista > 0);
+  const proxRenov = recs.filter((r) => !r.ilimitado).sort((a, b) => a.diasParaRenovar - b.diasParaRenovar)[0];
+  return (
+    <section className="salas-vip" aria-labelledby="t-salas">
+      <div className="linha entre" style={{ alignItems: 'baseline' }}>
+        <h2 id="t-salas" style={{ margin: 0 }}><Plane size={18} aria-hidden="true" /> Salas VIP</h2>
+        <span className="sub">{somaLimitados} acesso{somaLimitados === 1 ? '' : 's'}{ilimitados ? ` + ${ilimitados} ilimitado${ilimitados > 1 ? 's' : ''}` : ''}</span>
+      </div>
+      {primeiro ? (
+        <div className="vip-usar">
+          <span className="sub">Chegou na sala? Use</span>
+          <div className="linha" style={{ gap: 10, alignItems: 'center' }}>
+            <Logo nome={primeiro.apelido} tamanho={40} sempre />
+            <div className="grow">
+              <strong className="vip-nome">{primeiro.apelido}</strong>
+              <span className="sub" style={{ display: 'block' }}>{primeiro.ilimitado ? 'Ilimitado' : `${primeiro.disponiveis} de ${primeiro.total} disponíveis`}{primeiro.obs ? ` · ${primeiro.obs}` : ''}</span>
+            </div>
+            {feito === primeiro.id ? <span className="pos">Registrado</span>
+              : <button className="pri" disabled={ocupado} onClick={() => rodar(async () => { await usarVip(primeiro.id, hoje, null); setFeito(primeiro.id); await onMudou(); })}>Usei agora</button>}
+          </div>
+          <p className="sub" style={{ margin: '6px 0 0' }}>{primeiro.motivo}</p>
+        </div>
+      ) : <p className="alerta-txt">Todos os acessos limitados acabaram. {proxRenov && `O próximo a renovar é o ${proxRenov.apelido}, em ${dataBR(proxRenov.renovaEm)}.`}</p>}
+      <Erro msg={erro} />
+      <ul className="vip-insights">
+        {aVencer.length > 0 && <li>{aVencer.map((r) => `${r.apelido}: ${r.perdaPrevista} acesso${r.perdaPrevista === 1 ? '' : 's'} pode${r.perdaPrevista === 1 ? '' : 'm'} vencer até ${dataBR(r.renovaEm)}`).join(' · ')}. Priorize esses.</li>}
+        {ilimitados > 0 && aVencer.length === 0 && <li>Nenhum acesso limitado está para vencer: use o cartão ilimitado e poupe os outros.</li>}
+        {proxRenov && <li>Próxima renovação: {proxRenov.apelido} em {dataBR(proxRenov.renovaEm)} ({proxRenov.diasParaRenovar} dias).</li>}
+        <li>Seu ritmo: {recs[0].mediaMes.toLocaleString('pt-BR')} ida{recs[0].mediaMes === 1 ? '' : 's'} a sala VIP por mês nos últimos 12 meses.</li>
+        <li className="sub">Confira se a sala aceita a rede do cartão (LoungeKey, Priority Pass, Dragon Pass…). Anote a rede em “Convidados e dependentes” de cada cartão para aparecer aqui.</li>
+      </ul>
+      <button className="link-acao" style={{ padding: 0 }} aria-expanded={verTodos} onClick={() => setVerTodos(!verTodos)}>{verTodos ? 'Esconder a ordem completa' : 'Ver a ordem completa'}</button>
+      {verTodos && (
+        <ol className="vip-ordem">
+          {recs.map((r) => (
+            <li key={r.id}><button className="linha-botao" onClick={() => onAbrir(r.id)}>
+              <Logo nome={r.apelido} tamanho={24} sempre />
+              <span className="grow">{r.apelido}<span className="sub" style={{ display: 'block' }}>{r.motivo}</span></span>
+              <span className="num">{r.ilimitado ? '∞' : `${r.disponiveis}/${r.total}`}</span>
+            </button></li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}

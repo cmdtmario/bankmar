@@ -138,3 +138,40 @@ export function lerAbaCartoes(dados: ArrayBuffer | Uint8Array): { cartoes: Carta
   }
   return { cartoes, ignoradas };
 }
+
+// ---------------------------------------------------------------------------
+// Salas VIP: qual cartão usar primeiro
+export interface VipCartao { id: string; apelido: string; total: number | null; renovacao: string | null; obs: string | null }
+export interface RecomendacaoVip {
+  id: string; apelido: string; obs: string | null; ilimitado: boolean; disponiveis: number | null; total: number | null; usados: number;
+  renovaEm: string; diasParaRenovar: number; mediaMes: number; perdaPrevista: number; motivo: string;
+}
+
+/**
+ * Ordena os cartões com sala VIP pelo que convém usar primeiro:
+ * 1) acessos limitados que devem vencer sem uso (pelo seu ritmo dos últimos 12 meses), renovação mais próxima primeiro;
+ * 2) ilimitados (poupam os limitados);
+ * 3) demais limitados, renovação mais próxima primeiro; por último os que já acabaram.
+ */
+export function recomendarVip(cartoes: VipCartao[], usos: { card_id: string; data: string }[], hoje: string): RecomendacaoVip[] {
+  const dias = (a: string, b: string) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5);
+  const umAnoAtras = somaAnos(hoje, -1);
+  const todosUsos12 = usos.filter((u) => u.data > umAnoAtras && u.data <= hoje).length;
+  const out = cartoes.filter((c) => c.total != null && c.total > 0).map((c) => {
+    const meus = usos.filter((u) => u.card_id === c.id);
+    const v = acessosVip(c.total, c.renovacao, meus, hoje);
+    const d = Math.max(0, dias(hoje, v.renovaEm));
+    // ritmo: suas idas a salas VIP (com qualquer cartão) por mês
+    const mediaMes = Math.round((todosUsos12 / 12) * 10) / 10;
+    const esperados = Math.floor(mediaMes * (d / 30));
+    const perdaPrevista = v.ilimitado || v.disponiveis == null ? 0 : Math.max(0, v.disponiveis - esperados);
+    let motivo: string;
+    if (v.ilimitado) motivo = 'Ilimitado: use quando nenhum acesso limitado estiver para vencer.';
+    else if (!v.disponiveis) motivo = `Acabou. Volta em ${d} dia${d === 1 ? '' : 's'}.`;
+    else if (perdaPrevista > 0) motivo = `${perdaPrevista === v.disponiveis ? 'Todos os' : `${perdaPrevista} dos`} ${v.disponiveis} acesso${v.disponiveis === 1 ? '' : 's'} devem vencer sem uso: renova em ${d} dia${d === 1 ? '' : 's'}.`;
+    else motivo = `Renova em ${d} dia${d === 1 ? '' : 's'}; pelo seu ritmo, dá para usar todos até lá.`;
+    return { id: c.id, apelido: c.apelido, obs: c.obs, ilimitado: v.ilimitado, disponiveis: v.disponiveis, total: v.total, usados: v.usados, renovaEm: v.renovaEm, diasParaRenovar: d, mediaMes, perdaPrevista, motivo };
+  });
+  const grupo = (r: RecomendacaoVip) => (r.perdaPrevista > 0 ? 0 : r.ilimitado ? 1 : r.disponiveis ? 2 : 3);
+  return out.sort((a, b) => grupo(a) - grupo(b) || a.diasParaRenovar - b.diasParaRenovar || (b.disponiveis ?? 0) - (a.disponiveis ?? 0));
+}

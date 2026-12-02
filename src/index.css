@@ -568,3 +568,12 @@ label.check input { width: 20px; height: 20px; accent-color: var(--ouro); }
 .chat-entrada { display: flex; gap: 8px; align-items: flex-end; padding: 6px 0; }
 .chat-entrada textarea { flex: 1; resize: none; }
 .chat-entrada button { height: 44px; width: 48px; display: grid; place-items: center; padding: 0; }
+
+/* Cartões: salas VIP */
+.salas-vip { border-top: 1px solid var(--linha-forte); border-bottom: 1px solid var(--linha); padding: 12px 2px; margin: 6px 0 14px; }
+.salas-vip h2 { display: flex; align-items: center; gap: 8px; }
+.vip-usar { margin-top: 10px; padding: 12px; border: 1px solid var(--ouro); border-radius: 12px; background: color-mix(in srgb, var(--ouro) 8%, transparent); }
+.vip-nome { font-family: var(--serif); font-size: 1.25rem; color: var(--ouro-claro); }
+.vip-insights { margin: 10px 0 6px; padding-left: 18px; font-size: .9rem; display: flex; flex-direction: column; gap: 4px; }
+.vip-ordem { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 4px; }
+.vip-ordem .linha-botao { display: flex; align-items: center; gap: 10px; width: 100%; }

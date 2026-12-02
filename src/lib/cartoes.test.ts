@@ -62,3 +62,22 @@ describe.runIf(fs.existsSync(PLANILHA))('Aba CARTÕES real (RF-91)', () => {
     expect(azul.vip_usados).toBe(2);
   });
 });
+
+import { recomendarVip } from './cartoes';
+describe('Salas VIP: qual usar primeiro', () => {
+  const hoje = '2026-12-02';
+  const cartoes = [
+    { id: 'a', apelido: 'Black', total: 999, renovacao: null, obs: null },
+    { id: 'b', apelido: 'Azul', total: 4, renovacao: '2026-12-20', obs: '1 convidado' },
+    { id: 'c', apelido: 'Gold', total: 2, renovacao: '2027-06-01', obs: null },
+    { id: 'd', apelido: 'Zerado', total: 2, renovacao: '2027-03-01', obs: null },
+  ];
+  const usos = [{ card_id: 'd', data: '2026-05-01' }, { card_id: 'd', data: '2026-06-01' }, { card_id: 'b', data: '2026-01-10' }];
+  it('primeiro o que vai vencer sem uso, depois o ilimitado, depois os outros, por último o que acabou', () => {
+    const r = recomendarVip(cartoes, usos, hoje);
+    expect(r.map((x) => x.id)).toEqual(['b', 'c', 'a', 'd']); // Gold: ritmo de 0,25/mês → 1 dos 2 acessos venceria
+    expect(r[0]).toMatchObject({ disponiveis: 3, perdaPrevista: 3, diasParaRenovar: 18 });
+    expect(r[0].motivo).toContain('devem vencer sem uso');
+    expect(r[3].motivo).toContain('Acabou');
+  });
+});
