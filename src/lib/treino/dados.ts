@@ -58,3 +58,46 @@ export async function salvarSessao(s: Omit<Sessao, 'id'>, series: { exercicio: s
   return r;
 }
 export const removerSessao = async (id: string) => ok(await supabase.from('tr_sessoes').delete().eq('id', id));
+
+// ---------------------------------------------------------------------------
+// Personal (IA)
+export interface PerfilTreino { idade: number | null; peso: number | null; altura: number | null; tempo_treino: string | null; lesoes: string | null; objetivo: string; revisao_dias: number; proxima_revisao: string | null }
+export interface PlanoPersonal { resumo: string; proxima_revisao_dias?: number; fichas: { nome: string; dia_semana: number | null; tipo: Ficha['tipo']; obs?: string | null; itens: { exercicio: string; series: number; reps: string; carga?: number | null; descanso_seg?: number | null; obs?: string | null }[] }[] }
+export interface MsgPersonal { id: string; papel: 'aluno' | 'personal'; texto: string; automatica: boolean; plano: PlanoPersonal | null; aplicado_em: string | null; created_at: string }
+
+export async function carregarPersonal() {
+  const [p, m] = await Promise.all([
+    supabase.from('tr_perfil').select('*').maybeSingle(),
+    supabase.from('tr_personal_msgs').select('*').order('created_at').limit(200),
+  ]);
+  const perfil = ok(p) as PerfilTreino | null;
+  return { perfil: perfil ? { ...perfil, peso: perfil.peso != null ? Number(perfil.peso) : null } : null, msgs: ok(m) as MsgPersonal[] };
+}
+export const salvarPerfilTreino = async (p: Partial<PerfilTreino>) =>
+  ok(await supabase.from('tr_perfil').upsert({ ...p, updated_at: new Date().toISOString() }, { onConflict: 'user_id' }));
+
+async function chamarPersonal(body: Record<string, unknown>): Promise<MsgPersonal | null> {
+  const { data, error } = await supabase.functions.invoke('personal', { body });
+  if (error) {
+    let msg = error.message;
+    try { const j = await (error as { context?: Response }).context?.json(); if (j?.erro) msg = j.erro; } catch { /* corpo não é JSON */ }
+    throw new Error(msg);
+  }
+  return (data as { msg: MsgPersonal | null }).msg;
+}
+export const conversarPersonal = (texto: string) => chamarPersonal({ acao: 'conversar', texto });
+export const revisaoVencida = () => chamarPersonal({ acao: 'revisar' });
+
+/** Aplica a semana proposta: cria as fichas novas e só depois apaga as antigas (o histórico de treinos fica). */
+export async function aplicarPlano(msgId: string, plano: PlanoPersonal) {
+  const antigas = (ok(await supabase.from('tr_fichas').select('id')) as { id: string }[]).map((f) => f.id);
+  const fichas = plano.fichas.map((f, i) => ({ id: crypto.randomUUID(), nome: f.nome.slice(0, 80), dia_semana: f.dia_semana, tipo: f.tipo, ordem: i, obs: f.obs ?? null }));
+  ok(await supabase.from('tr_fichas').insert(fichas));
+  const itens = plano.fichas.flatMap((f, i) => f.itens.map((x, ordem) => ({ ficha_id: fichas[i].id, exercicio: x.exercicio, ordem, series: x.series, reps: String(x.reps).slice(0, 20), carga: x.carga ?? null, descanso_seg: x.descanso_seg ?? null, obs: x.obs ?? null })));
+  if (itens.length) {
+    const { error } = await supabase.from('tr_itens').insert(itens);
+    if (error) { await supabase.from('tr_fichas').delete().in('id', fichas.map((f) => f.id)); throw new Error(error.message); }
+  }
+  if (antigas.length) ok(await supabase.from('tr_fichas').delete().in('id', antigas));
+  ok(await supabase.from('tr_personal_msgs').update({ aplicado_em: new Date().toISOString() }).eq('id', msgId));
+}

@@ -41,3 +41,17 @@ select cron.schedule(
   );
   $$
 );
+
+-- Treino: revisão automática do personal (quem estiver com revisão vencida), todo dia às 7h de Brasília (10:00 UTC).
+select cron.schedule(
+  'personal-revisao',
+  '0 10 * * *',
+  $$
+  select net.http_post(
+    url := 'https://<ID-DO-PROJETO>.supabase.co/functions/v1/personal',
+    headers := jsonb_build_object('Authorization', 'Bearer <CRON_SECRET>', 'Content-Type', 'application/json'),
+    body := '{}'::jsonb,
+    timeout_milliseconds := 120000
+  );
+  $$
+);

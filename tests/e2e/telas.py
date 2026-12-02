@@ -163,6 +163,12 @@ DADOS.update({
     "tr_sessoes": [{"id": "ss1", "ficha_id": "f1", "nome": "Pernas", "data": (HOJE - timedelta(days=7)).isoformat(), "inicio": None, "fim": None, "duracao_min": 58, "distancia_m": None, "obs": None}],
     "tr_series": [{"sessao_id": "ss1", "exercicio": "Barbell_Squat", "serie": n, "reps": 8, "carga": 57.5} for n in (1, 2, 3)],
     "tr_exercicios_custom": [],
+    "tr_perfil": [{"idade": 36, "peso": 80, "altura": 178, "tempo_treino": "5 anos", "lesoes": None, "objetivo": "Hipertrofia", "revisao_dias": 14, "proxima_revisao": (HOJE + timedelta(days=10)).isoformat()}],
+    "tr_personal_msgs": [
+        {"id": "pm1", "papel": "aluno", "texto": "Revise meu treino agora", "automatica": False, "plano": None, "aplicado_em": None, "created_at": "2026-12-01T10:00:00Z"},
+        {"id": "pm2", "papel": "personal", "texto": "Seu agachamento progrediu bem.\n- **Subi** a carga para 62,5 kg\n- Mantive o resto", "automatica": False, "aplicado_em": None, "created_at": "2026-12-01T10:00:05Z",
+         "plano": {"resumo": "Agachamento 4×6-8 com 62,5 kg.", "fichas": [{"nome": "Pernas", "dia_semana": _DIA, "tipo": "musculacao", "itens": [{"exercicio": "Barbell_Squat", "series": 4, "reps": "6-8", "carga": 62.5, "descanso_seg": 150}]}]}},
+    ],
 })
 DADOS["inv_cotacoes"] = [{"codigo": k, "data": (HOJE - timedelta(days=d)).isoformat(), "preco": round(v * (1 + 0.08 * math.sin(d / 23 + len(k)) - 0.0003 * d), 2)}
                          for k, v in _BASE.items() for d in range(1, 400) if (HOJE - timedelta(days=d)).weekday() < 5]
@@ -175,6 +181,8 @@ def responder(route):
     u = urlparse(req.url)
     if "/auth/v1/" in u.path:
         return route.fulfill(status=200, content_type="application/json", body=json.dumps(SESSAO["user"]))
+    if "/functions/v1/personal" in u.path:
+        return route.fulfill(status=200, content_type="application/json", headers={"access-control-allow-origin": "*"}, body=json.dumps({"msg": DADOS["tr_personal_msgs"][-1]}))
     if "/functions/v1/" in u.path:
         return route.fulfill(status=200, content_type="application/json", headers={"access-control-allow-origin": "*"}, body=json.dumps(VIVO))
     m = re.search(r"/rest/v1/(rpc/)?([a-z_]+)", u.path)
@@ -357,6 +365,19 @@ def main():
             pg.wait_for_timeout(800)
             assert pg.get_by_text("Treino salvo").is_visible(), "treino salvo: " + (pg.locator(".erro").first.inner_text() if pg.locator(".erro").count() else pg.locator("main").inner_text()[:300])
             assert pg.get_by_text("Últimos 7 dias").is_visible()
+            # personal: conversa, plano proposto e envio de mensagem
+            pg.goto(BASE + "/beneficios")
+            pg.wait_for_load_state("networkidle")
+            pg.get_by_role("tab", name="Personal").click()
+            pg.get_by_text("Seu agachamento progrediu bem.").wait_for(timeout=8000)
+            assert pg.get_by_role("button", name="Aplicar ao meu treino").is_visible(), "plano para aplicar"
+            pg.get_by_role("button", name="Ver a semana").click()
+            assert pg.locator(".plano-semana").get_by_text("Agachamento livre 4×6-8 @62,5 kg").is_visible()
+            pg.get_by_label("Mensagem para o personal").fill("Posso trocar o leg press?")
+            pg.get_by_role("button", name="Enviar").click()
+            pg.wait_for_timeout(600)
+            assert not pg.get_by_text("Pensando…").count(), "resposta chegou"
+            pg.screenshot(path=str(SAIDA / f"{nome_tam}-83-personal.png"), full_page=True)
             # faturas: lançamento manual criado sem querer pode ser removido; motivo de não confirmar aparece
             pg.goto(BASE + "/faturas")
             pg.wait_for_load_state("networkidle")

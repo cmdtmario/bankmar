@@ -27,3 +27,4 @@ jobs:
           supabase functions deploy avisos-vencimento --no-verify-jwt --yes --project-ref "$REF"
           supabase functions deploy investimentos-diario --no-verify-jwt --yes --project-ref "$REF"
           supabase functions deploy beneficios-mensal --no-verify-jwt --yes --project-ref "$REF"
+          supabase functions deploy personal --no-verify-jwt --yes --project-ref "$REF"

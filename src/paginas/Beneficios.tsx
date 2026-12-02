@@ -9,8 +9,9 @@ import {
 } from '../lib/treino/dados';
 import { dataBR, hojeBrasilia } from '../lib/formato';
 import { Carregando, Erro, Modal, numeroDe, useAcao } from '../ui/comum';
+import { Personal } from './Personal';
 
-type Aba = 'semana' | 'historico' | 'exercicios';
+type Aba = 'semana' | 'personal' | 'historico' | 'exercicios';
 type Tela = { t: 'lista' } | { t: 'ficha'; id: string } | { t: 'sessao' };
 const ORDEM_DIAS = [1, 2, 3, 4, 5, 6, 0];
 const CHAVE_SESSAO = 'treino.emAndamento';
@@ -60,12 +61,13 @@ function Treino() {
   return (
     <>
       <div className="segmentos sub-seg" role="tablist" aria-label="Treino">
-        {([['semana', 'Semana'], ['historico', 'Histórico'], ['exercicios', 'Exercícios']] as const).map(([k, t]) =>
+        {([['semana', 'Semana'], ['personal', 'Personal'], ['historico', 'Histórico'], ['exercicios', 'Exercícios']] as const).map(([k, t]) =>
           <button key={k} role="tab" aria-selected={aba === k} className={aba === k ? 'ativo' : ''} onClick={() => setAba(k)}>{t}</button>)}
       </div>
       {msg && <div className="okmsg">{msg}</div>}
       <Erro msg={erro} />
       {aba === 'semana' ? <Semana d={d} cat={cat} onAbrir={(id) => setTela({ t: 'ficha', id })} onTreinar={(f) => iniciarSessao(d, f, () => setTela({ t: 'sessao' }))} onMudou={carregar} />
+        : aba === 'personal' ? <Personal cat={cat} onTreinoMudou={carregar} />
         : aba === 'historico' ? <Historico d={d} cat={cat} onMudou={carregar} />
         : <Catalogo d={d} cat={cat} onMudou={carregar} />}
     </>
