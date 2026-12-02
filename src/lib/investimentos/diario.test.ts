@@ -85,3 +85,19 @@ describe('Recomendações de analistas (Yahoo)', () => {
     expect(resumoRecomendacao({ compra: 0, manter: 0, venda: 0 })).toBeNull();
   });
 });
+
+describe('Câmbio no Yahoo (candles à meia-noite de Londres)', () => {
+  // 01/12 e 02/12 às 00:00 UTC = 21:00 do dia anterior em Brasília.
+  const t = (d: string) => Date.parse(d + 'T00:00:00Z') / 1000;
+  const resp = { chart: { result: [{
+    meta: { regularMarketPrice: 5.40, regularMarketTime: Date.parse('2026-12-02T19:30:00Z') / 1000, chartPreviousClose: 5.30, exchangeTimezoneName: 'Europe/London', gmtoffset: 0 },
+    timestamp: [t('2026-11-28'), t('2026-12-01'), t('2026-12-02')],
+    indicators: { quote: [{ close: [5.35, 5.50, 5.40] }] },
+  }] } };
+  it('o fechamento anterior é o do dia útil anterior, não o próprio preço de hoje', () => {
+    const c = lerYahoo('DOLAR', resp)!;
+    expect(c.preco).toBe(5.40);
+    expect(c.anterior).toBe(5.50);
+    expect(c.dias.map((d) => d.data)).toEqual(['2026-11-28', '2026-12-01', '2026-12-02']);
+  });
+});

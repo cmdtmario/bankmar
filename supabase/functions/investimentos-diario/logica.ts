@@ -40,19 +40,31 @@ export function dataBrasilia(seg: number): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(seg * 1000));
 }
 
+/** Data (AAAA-MM-DD) de um instante no fuso informado; sem fuso válido, Brasília. */
+export function dataNoFuso(fuso?: string): (seg: number) => string {
+  let f: Intl.DateTimeFormat;
+  try { f = new Intl.DateTimeFormat('en-CA', { timeZone: fuso || 'America/Sao_Paulo' }); }
+  catch { f = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }); }
+  return (seg) => f.format(new Date(seg * 1000));
+}
+
 export interface CotacaoAoVivo { codigo: string; preco: number; anterior: number | null; hora: string; dias: { data: string; preco: number }[] }
 
 /** Lê a resposta do gráfico do Yahoo: preço atual, fechamento do pregão anterior e os fechamentos diários. */
 export function lerYahoo(codigo: string, j: unknown): CotacaoAoVivo | null {
-  const r = (j as { chart?: { result?: { meta?: Record<string, number>; timestamp?: number[]; indicators?: { quote?: { close?: (number | null)[] }[] } }[] } })?.chart?.result?.[0];
+  type Meta = { regularMarketPrice?: number; regularMarketTime?: number; chartPreviousClose?: number; exchangeTimezoneName?: string };
+  const r = (j as { chart?: { result?: { meta?: Meta; timestamp?: number[]; indicators?: { quote?: { close?: (number | null)[] }[] } }[] } })?.chart?.result?.[0];
   const meta = r?.meta;
   const preco = meta?.regularMarketPrice;
   if (typeof preco !== 'number' || !(preco > 0)) return null;
-  const hoje = dataBrasilia(meta!.regularMarketTime ?? Date.now() / 1000);
+  // Os candles diários vêm marcados no início do dia da bolsa: câmbio (USDBRL=X, EURBRL=X) à meia-noite
+  // de Londres, que em Brasília ainda é o dia anterior. A data do pregão é lida no fuso da própria bolsa.
+  const dataDoPregao = dataNoFuso(meta!.exchangeTimezoneName);
+  const hoje = dataDoPregao(meta!.regularMarketTime ?? Date.now() / 1000);
   const ts = r?.timestamp ?? [];
   const fech = r?.indicators?.quote?.[0]?.close ?? [];
   const porDia = new Map<string, number>();
-  ts.forEach((t, i) => { const v = fech[i]; if (typeof v === 'number' && v > 0) porDia.set(dataBrasilia(t), Math.round(v * 1e4) / 1e4); });
+  ts.forEach((t, i) => { const v = fech[i]; if (typeof v === 'number' && v > 0) porDia.set(dataDoPregao(t), Math.round(v * 1e4) / 1e4); });
   porDia.set(hoje, preco);
   const dias = [...porDia.entries()].map(([data, p]) => ({ data, preco: p })).sort((a, b) => a.data.localeCompare(b.data));
   const antes = dias.filter((d) => d.data < hoje);
