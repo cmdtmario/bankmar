@@ -52,7 +52,8 @@ COMP = mes(HOJE, 0)
 CATS = [("c1", "Moradia"), ("c2", "Mercado"), ("c3", "Delivery"), ("c4", "Viagem"), ("c5", "Salão do Diego"), ("c6", "Assinaturas"), ("c7", "Saúde")]
 DADOS = {
     "categories": [{"id": i, "nome": n, "ativo": True, "user_id": USER} for i, n in CATS],
-    "people": [{"id": "p1", "nome": "Diego", "apelido": None, "pix": "diego@pix.exemplo", "ativo": True},
+    "people": [{"id": "p3", "nome": "Ana", "apelido": None, "pix": None, "ativo": True},
+               {"id": "p1", "nome": "Diego", "apelido": None, "pix": "diego@pix.exemplo", "ativo": True},
                {"id": "p2", "nome": "Jessy", "apelido": None, "pix": None, "ativo": True}],
     "tags": [{"id": "t1", "nome": "Salão"}],
     "cards": [{"id": "k1", "apelido": "Itaú Azul", "emissor": "itau", "final4": "1234", "dia_vencimento": 8, "banco_pagamento": "Itaú", "ativo": True, "bandeira": "Visa", "anuidade": 1200,
@@ -379,16 +380,7 @@ def main():
             assert not pg.get_by_text("Pensando…").count(), "resposta chegou"
             pg.screenshot(path=str(SAIDA / f"{nome_tam}-83-personal.png"), full_page=True)
             # fatura em PDF sem texto (letras como imagem): lida por OCR no navegador
-            from PIL import Image, ImageDraw, ImageFont
-            img = Image.new("RGB", (1240, 1754), "white")
-            dr = ImageDraw.Draw(img)
-            fonte = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 30)
-            for yy, tx in [(120, "Data de Vencimento"), (165, "20/12/2026"), (260, "CARTAO 4444****4321"),
-                           (400, "28/11/2026   LOJA EXEMPLO        R$ 179,99"), (460, "29/11/2026   PADARIA CENTRAL     R$ 20,01"),
-                           (560, "Total da sua fatura   R$ 200,00")]:
-                dr.text((100, yy), tx, fill="black", font=fonte)
-            pdf_img = "/tmp/fatura-imagem-e2e.pdf"
-            img.save(pdf_img, "PDF", resolution=150)
+            pdf_img = str(Path(__file__).parent / "fatura-imagem.pdf")  # fatura fictícia, só imagem (sem texto)
             pg.goto(BASE + "/faturas")
             pg.wait_for_load_state("networkidle")
             pg.locator(".importar-auto input[type=file]").set_input_files(pdf_img)
@@ -426,6 +418,17 @@ def main():
             ck.uncheck()
             dlg.get_by_label("Lembrete").last.fill("pão")
             assert ck.is_checked(), "editar marca conferido"
+            # divisão: Diego vem marcado; marcador Salão vira 100% do Diego
+            dlg.get_by_role("button", name="Editar").last.click()
+            ed = pg.get_by_role("dialog").last
+            ed.get_by_label("Tipo de divisão").select_option("pct")
+            assert ed.get_by_label("Pessoa").first.input_value() == "p1", "Diego marcado por padrão"
+            ed.get_by_label("Tipo de divisão").select_option("mario")
+            ed.get_by_label("Marcador").select_option("t1")
+            assert ed.get_by_label("Tipo de divisão").input_value() == "total", "Salão vira 100% de outra pessoa"
+            assert ed.get_by_label("Pessoa").first.input_value() == "p1"
+            ed.get_by_role("button", name="Fechar").click()
+            pg.wait_for_timeout(300)
             dlg.get_by_role("button", name="Remover lançamento manual").click()
             pg.screenshot(path=str(SAIDA / f"{nome_tam}-73-revisao-motivos.png"))
             pg.mouse.click(5, 300)
@@ -433,6 +436,16 @@ def main():
             pg.keyboard.press("Escape")
             assert pg.get_by_text("Fechar e perder o que você editou aqui?").is_visible(), "pede confirmação antes de descartar"
             pg.get_by_role("button", name="Fechar sem salvar").click()
+            pg.wait_for_timeout(400)
+            # do Mês direto para a fatura do cartão
+            pg.goto(BASE + "/mes")
+            pg.wait_for_load_state("networkidle")
+            pg.locator(".razao-linha", has_text="Itaú Azul").first.click()
+            pg.get_by_role("link", name="Abrir a fatura do Itaú Azul").click()
+            pg.wait_for_url("**/faturas**")
+            pg.get_by_role("dialog").wait_for(timeout=8000)
+            assert "faturas" in pg.url, "abriu a fatura a partir do Mês"
+            pg.keyboard.press("Escape")
             pg.wait_for_timeout(400)
             # cartões: detalhe com isenção, VIP e benefícios alterados
             pg.goto(BASE + "/cartoes")

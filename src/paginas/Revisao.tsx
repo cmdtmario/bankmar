@@ -10,7 +10,7 @@ import { Carregando, EditorDivisao, Erro, Modal, divisaoValida, numeroDe, rotulo
 import type { Importacao } from './Faturas';
 
 // A descrição do banco (descricao_original) fica congelada; descricaoFinal é o lembrete amigável (vazio = usa a do banco).
-interface Linha extends LinhaPlanejada { manual: boolean; conferido: boolean; k: number }
+interface Linha extends LinhaPlanejada { manual: boolean; conferido: boolean; k: number; adicionalDe?: string }
 
 export function Revisao({ imp, onFechar, onConfirmada, onTrocarCartao }: { imp: Importacao; onFechar: () => void; onConfirmada: (comp: string) => void; onTrocarCartao?: (k: Importacao['cartao']) => void }) {
   const { c } = useCadastros();
@@ -36,7 +36,13 @@ export function Revisao({ imp, onFechar, onConfirmada, onTrocarCartao }: { imp: 
         supabase.from('category_rules').select('*'),
       ]);
       const plano = planejarImportacao(imp.lida.linhas, ok(projecoes) as Projecao[], (ok(compras) as Compra[]).map((x) => ({ ...x, valor_parcela: Number(x.valor_parcela) })), [] as RegraAprendida[], ok(regras) as RegraCategoria[]); // regras aprendidas desativadas a pedido do Mário
-      setLinhas(plano.linhas.map((l, k) => ({ ...l, manual: false, conferido: false, k })));
+      // Lançamento feito num cartão adicional cadastrado (ex.: o do Diego) entra 100% da pessoa dona do adicional.
+      const adicionais = imp.cartao.adicionais ?? [];
+      setLinhas(plano.linhas.map((l, k) => {
+        const fin = (l as { cartaoFinal?: string | null }).cartaoFinal;
+        const dono = fin ? adicionais.find((a) => a.final4 === fin) : undefined;
+        return { ...l, ...(dono ? { split_rule: { tipo: 'total' as const, pessoa_id: dono.pessoa_id, tag_id: null }, adicionalDe: dono.pessoa_id } : {}), manual: false, conferido: false, k };
+      }));
       setNaoEnc(plano.naoEncontradas.map((p) => ({ ...p, acao: 'manter' })));
     });
   }, [comp]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -140,7 +146,7 @@ export function Revisao({ imp, onFechar, onConfirmada, onTrocarCartao }: { imp: 
                         ? <input value={l.descricao_original} placeholder="descrição" onChange={(e) => atualizar({ ...l, descricao_original: e.target.value })} style={{ width: '100%', minWidth: 160 }} />
                         : <div title="Descrição da fatura (não editável)">{l.descricao_original}</div>}
                       <input value={l.descricaoFinal === l.descricao_original ? '' : l.descricaoFinal} placeholder="lembrete (opcional)" onChange={(e) => atualizar({ ...l, descricaoFinal: e.target.value, conferido: true })} style={{ width: '100%', minWidth: 160, marginTop: 4 }} aria-label="Lembrete" />
-                      <div className="sub">{l.parcelaAtual ? `parcela ${l.parcelaAtual}/${l.parcelasTotal} · ` : ''}{l.origemSugestao === 'parcela anterior' ? 'dados da parcela anterior' : l.origemSugestao === 'regra de categoria' ? 'categoria sugerida' : ''}{l.projecao_id ? ' · substitui parcela prevista' : ''}</div>
+                      <div className="sub">{l.parcelaAtual ? `parcela ${l.parcelaAtual}/${l.parcelasTotal} · ` : ''}{l.origemSugestao === 'parcela anterior' ? 'dados da parcela anterior' : l.origemSugestao === 'regra de categoria' ? 'categoria sugerida' : ''}{l.projecao_id ? ' · substitui parcela prevista' : ''}{l.adicionalDe ? ` · cartão adicional de ${c.pessoas.find((p) => p.id === l.adicionalDe)?.nome ?? ''}` : ''}</div>
                     </td>
                     <td className="num" style={{ color: l.valor < 0 ? 'var(--ok)' : undefined }}>{brl(l.valor)}</td>
                     <td>

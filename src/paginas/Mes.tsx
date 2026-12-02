@@ -162,7 +162,7 @@ export function Mes() {
               <button onClick={() => { const k = dados?.contas.find((x) => x.id === aberto.id); if (k) setEditando(k); }}>Divisão, categoria e mais</button>
             </div>
           ) : (
-            <div className="acoes-fatura" style={{ marginTop: 0 }}><Link to="/faturas" className="link-acao" style={{ paddingLeft: 8 }}>O valor vem dos lançamentos: ver em Faturas</Link></div>
+            <div className="acoes-fatura" style={{ marginTop: 0 }}><Link to={`/faturas?cartao=${aberto.cardId ?? ''}&comp=${comp}`} className="destaque-acao">Abrir a fatura do {aberto.nome}</Link></div>
           ))}
           {aberto.obs && <p className="sub">{aberto.obs}</p>}
           {aberto.extra && <p className="alerta-txt">{aberto.extra}. Confira em Faturas.</p>}

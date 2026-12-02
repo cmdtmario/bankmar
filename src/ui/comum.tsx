@@ -98,8 +98,13 @@ export function EditorDivisao({ valor, regra, onChange }: { valor: number; regra
     const al = calcularDivisao(valor, regra);
     previa = al.map((a) => `${a.pessoa_id ? c.pessoas.find((p) => p.id === a.pessoa_id)?.nome : 'Mário'}: ${brl(a.valor)}`).join(' · ');
   } catch (e) { erro = e instanceof DivisaoError ? e.message : String(e); }
+  // Quase toda divisão é com o Diego: ele vem marcado por padrão.
+  const p0 = (pessoas.find((p) => /^diego\b/i.test(p.nome)) ?? pessoas[0])?.id ?? '';
+  // Marcador "Salão" é sempre do Diego: 100% dele, com o marcador.
+  const ehSalao = (t: string | null | undefined) => Boolean(t && /sal[aã]o/i.test(c.tags.find((x) => x.id === t)?.nome ?? ''));
+  const pSalao = (pessoas.find((p) => /sal[aã]o/i.test(p.nome)) ?? pessoas.find((p) => p.id === p0))?.id ?? '';
+  const comTag = (_pessoa: string, t: string | null) => onChange({ tipo: 'total', pessoa_id: ehSalao(t) ? pSalao : _pessoa || p0, tag_id: t });
   const setTipo = (t: RegraDivisao['tipo']) => {
-    const p0 = pessoas[0]?.id ?? '';
     if (t === 'mario') onChange({ tipo: 'mario' });
     else if (t === 'total') onChange({ tipo: 'total', pessoa_id: p0, tag_id: null });
     else if (t === 'pct') onChange({ tipo: 'pct', partes: [{ pessoa_id: p0, pct: 50, tag_id: null }] });
@@ -118,6 +123,7 @@ export function EditorDivisao({ valor, regra, onChange }: { valor: number; regra
           <option value="valor">Valor fixo</option>
           <option value="total">100% de outra pessoa</option>
         </select>
+        {regra.tipo === 'mario' && c.tags.length > 0 && <SelTag tags={c.tags} v={null} on={(t) => { if (t) comTag(p0, t); }} />}
         {!pessoas.length && regra.tipo !== 'mario' && <span className="sub">Cadastre pessoas em “Pessoas”.</span>}
       </div>
       {regra.tipo === 'total' && (
@@ -125,7 +131,7 @@ export function EditorDivisao({ valor, regra, onChange }: { valor: number; regra
           <select value={regra.pessoa_id} onChange={(e) => onChange({ ...regra, pessoa_id: e.target.value })} aria-label="Pessoa">
             {pessoas.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
           </select>
-          <SelTag tags={c.tags} v={regra.tag_id} on={(t) => onChange({ ...regra, tag_id: t })} />
+          <SelTag tags={c.tags} v={regra.tag_id} on={(t) => onChange({ ...regra, tag_id: t, pessoa_id: ehSalao(t) ? pSalao : regra.pessoa_id })} />
         </div>
       )}
       {partes.map((p, i) => (
@@ -139,12 +145,12 @@ export function EditorDivisao({ valor, regra, onChange }: { valor: number; regra
             <input style={{ width: 100 }} inputMode="decimal" defaultValue={p.valor ?? ''} onBlur={(e) => setParte(i, { valor: numeroDe(e.target.value) ?? 0 })} aria-label="Valor" />
           )}
           <span className="sub">{regra.tipo === 'pct' ? '%' : 'R$'}</span>
-          <SelTag tags={c.tags} v={p.tag_id} on={(t) => setParte(i, { tag_id: t })} />
+          <SelTag tags={c.tags} v={p.tag_id} on={(t) => (ehSalao(t) ? comTag(p.pessoa_id, t) : setParte(i, { tag_id: t }))} />
           {partes.length > 1 && <button className="perigo" onClick={() => onChange({ ...regra, partes: partes.filter((_, k) => k !== i) } as RegraDivisao)}>remover</button>}
         </div>
       ))}
       {(regra.tipo === 'pct' || regra.tipo === 'valor') && pessoas.length > 0 && (
-        <button style={{ marginTop: 6 }} onClick={() => onChange({ ...regra, partes: [...partes, { pessoa_id: pessoas[0].id, pct: regra.tipo === 'pct' ? 0 : undefined, valor: regra.tipo === 'valor' ? 0 : undefined, tag_id: null }] } as RegraDivisao)}>+ pessoa</button>
+        <button style={{ marginTop: 6 }} onClick={() => onChange({ ...regra, partes: [...partes, { pessoa_id: p0, pct: regra.tipo === 'pct' ? 0 : undefined, valor: regra.tipo === 'valor' ? 0 : undefined, tag_id: null }] } as RegraDivisao)}>+ pessoa</button>
       )}
       {erro ? <Erro msg={erro} /> : <p className="sub">{previa}</p>}
     </div>

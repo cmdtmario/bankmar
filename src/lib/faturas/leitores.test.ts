@@ -148,7 +148,7 @@ describe('Leitor genérico — faturas lidas por OCR (Inter, Santander)', () => 
   ];
   it('data por extenso, traço de coluna vazia e total que bate com a soma', () => {
     const r = lerGenerico(inter);
-    expect(r.linhas).toEqual([{ data: '2026-11-28', descricao: 'LOJA EXEMPLO', parcelaAtual: null, parcelasTotal: null, valor: 179.99 }]);
+    expect(r.linhas).toEqual([{ data: '2026-11-28', descricao: 'LOJA EXEMPLO', parcelaAtual: null, parcelasTotal: null, valor: 179.99, cartaoFinal: '5304' }]);
     expect([r.vencimento, r.final4, r.totalEsperado]).toEqual(['2026-12-07', '5304', 179.99]);
   });
   it('final mascarado com X e parcelas', () => {
@@ -159,5 +159,19 @@ describe('Leitor genérico — faturas lidas por OCR (Inter, Santander)', () => 
     ]);
     expect(r.final4).toBe('8430');
     expect(r.linhas[0]).toMatchObject({ data: '2025-12-02', parcelaAtual: 12, parcelasTotal: 12, valor: 233.33 });
+  });
+});
+
+describe('Cartão adicional', () => {
+  const w = (p: number, x: number, y: number, s: string) => ({ p, x, y, s });
+  it('cada lançamento fica com o final da seção do cartão', () => {
+    const r = lerGenerico([
+      w(1, 10, 10, 'Vencimento'), w(1, 80, 10, '08/12/2026'),
+      w(1, 10, 40, 'MARIO'), w(1, 111, 40, '4258'), w(1, 135, 40, 'XXXX'), w(1, 160, 40, 'XXXX'), w(1, 185, 40, '8430'),
+      w(1, 34, 60, '02/12'), w(1, 53, 60, 'MERCADO'), w(1, 208, 60, '100,00'),
+      w(1, 10, 90, 'DIEGO'), w(1, 111, 90, '4258'), w(1, 135, 90, 'XXXX'), w(1, 160, 90, 'XXXX'), w(1, 185, 90, '7494'),
+      w(1, 34, 110, '03/12'), w(1, 53, 110, 'FARMACIA'), w(1, 208, 110, '50,00'),
+    ]);
+    expect(r.linhas.map((l) => [l.descricao, l.cartaoFinal])).toEqual([['MERCADO', '8430'], ['FARMACIA', '7494']]);
   });
 });

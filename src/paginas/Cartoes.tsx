@@ -254,6 +254,10 @@ function DetalheCartao({ c, d, resumo, hoje, onFechar, onEditar, onMudou }: {
 function EditarCartao({ c, contas, hoje, onFechar, onSalvo }: { c: Partial<Cartao>; contas: DadosCartoes['contas']; hoje: string; onFechar: () => void; onSalvo: () => void }) {
   const [k, setK] = useState<Partial<Cartao>>(c);
   const { erro, ocupado, rodar } = useAcao();
+  const { c: cad } = useCadastros();
+  const pessoas = cad.pessoas.filter((p) => p.ativo);
+  const adicionais = k.adicionais ?? [];
+  const setAd = (lista: { final4: string; pessoa_id: string }[]) => setK({ ...k, adicionais: lista });
   const set = (campo: keyof Cartao, v: unknown) => setK({ ...k, [campo]: v === '' ? null : v });
   const n = (v: string) => numeroDe(v);
   void hoje;
@@ -284,11 +288,24 @@ function EditarCartao({ c, contas, hoje, onFechar, onSalvo }: { c: Partial<Carta
         <label className="campo-largo">Observações de pontuação<input value={k.pontos_obs ?? ''} onChange={(e) => set('pontos_obs', e.target.value)} /></label>
         <label className="campo-largo">Observações<textarea rows={3} value={k.observacoes ?? ''} onChange={(e) => set('observacoes', e.target.value)} /></label>
       </div>
+      <h3 className="inspetor-sec">Cartões adicionais</h3>
+      <p className="sub" style={{ marginTop: 0 }}>O que for comprado no adicional entra na importação como 100% da pessoa dona dele.</p>
+      {adicionais.map((a, i) => (
+        <div key={i} className="linha" style={{ gap: 8, marginBottom: 6 }}>
+          <input inputMode="numeric" maxLength={4} style={{ width: 90 }} aria-label="Final do adicional" placeholder="final" value={a.final4} onChange={(e) => setAd(adicionais.map((x, j) => (j === i ? { ...x, final4: e.target.value.replace(/\D/g, '').slice(0, 4) } : x)))} />
+          <select aria-label="Dono do adicional" value={a.pessoa_id} onChange={(e) => setAd(adicionais.map((x, j) => (j === i ? { ...x, pessoa_id: e.target.value } : x)))}>
+            {pessoas.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
+          </select>
+          <button className="link-acao" onClick={() => setAd(adicionais.filter((_, j) => j !== i))}>remover</button>
+        </div>
+      ))}
+      {pessoas.length > 0 && <button onClick={() => setAd([...adicionais, { final4: '', pessoa_id: (pessoas.find((p) => /^diego\b/i.test(p.nome)) ?? pessoas[0]).id }])}>+ Adicional</button>}
       <Erro msg={erro} />
       <button className="pri" disabled={ocupado} onClick={() => rodar(async () => {
         if (!k.apelido?.trim()) throw new Error('Informe o apelido.');
         if (k.final4 && !/^\d{4}$/.test(k.final4)) throw new Error('O final deve ter 4 dígitos.');
         if (k.link && !/^https?:\/\//i.test(k.link)) throw new Error('O link precisa começar com https://');
+        if (adicionais.some((a) => !/^\d{4}$/.test(a.final4))) throw new Error('O final de cada adicional deve ter 4 dígitos.');
         await salvarCartao({ ...k, apelido: k.apelido.trim() });
         onSalvo();
       })}>Salvar</button>

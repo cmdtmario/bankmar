@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight, FileUp, NotebookPen } from 'lucide-react';
 // RF-20 a RF-28: faturas por cartão, importação (PDF, texto, manual) e lançamentos.
 import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { supabase, ok } from '../lib/supabase';
 import type { Cartao, FaturaResumo } from '../lib/dados';
 import { lerFatura, LeitorError, type Emissor, type FaturaLida } from '../lib/faturas';
@@ -17,7 +18,10 @@ export interface Importacao { cartao: Cartao; lida: FaturaLida; origem: 'pdf' | 
 
 export function Faturas() {
   const { c, recarregar } = useCadastros();
-  const [comp, setComp] = useState(competenciaDe(hojeBrasilia()));
+  // Vindo do Mês: /faturas?cartao=<id>&comp=AAAA-MM-01 abre direto a fatura daquele cartão
+  const [params, setParams] = useSearchParams();
+  const [comp, setComp] = useState(params.get('comp') || competenciaDe(hojeBrasilia()));
+  const alvo = useRef(params.get('cartao'));
   const [resumos, setResumos] = useState<FaturaResumo[] | null>(null);
   const [importando, setImportando] = useState<Importacao | null>(null);
   const [texto, setTexto] = useState<Cartao | null>(null);
@@ -28,7 +32,15 @@ export function Faturas() {
   useEffect(() => { setResumos(null); carregar(); }, [comp]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Como no Mês: se todas as faturas do mês atual estão pagas (ou zeradas e conferidas), abre direto o mês seguinte, uma vez.
-  const avancou = useRef(false);
+  const avancou = useRef(Boolean(params.get('comp')));
+  useEffect(() => {
+    if (!resumos || !alvo.current) return;
+    const k = c.cartoes.find((x) => x.id === alvo.current);
+    const r = resumos.find((x) => x.card_id === alvo.current);
+    alvo.current = null; setParams({}, { replace: true });
+    if (k && r && (r.qtd_linhas > 0 || r.qtd_projetadas > 0)) setVendo({ cartao: k, invoice: r.invoice_id });
+    else if (k) { setAviso(`A fatura do ${k.apelido} ainda não foi importada neste mês: use “Importar PDF” na linha dele.`); setTimeout(() => document.getElementById(`cartao-${k.id}`)?.scrollIntoView({ block: 'center' }), 50); }
+  }, [resumos]); // eslint-disable-line react-hooks/exhaustive-deps
   const [aviso, setAviso] = useState<string | null>(null);
   useEffect(() => {
     if (!resumos || avancou.current || comp !== competenciaDe(hojeBrasilia())) return;
@@ -116,10 +128,10 @@ export function Faturas() {
       </label>
       <Erro msg={erro} />
       {aviso && <div className="okmsg">{aviso}</div>}
-      {!resumos ? <Carregando /> : !cartoes.length ? <p className="sub">Cadastre seus cartões em “Mais”.</p> : cartoes.map((k) => {
+      {!resumos ? <Carregando /> : !cartoes.length ? <p className="sub">Cadastre seus cartões em Menu → Cartões → “+ Cartão”.</p> : cartoes.map((k) => {
         const r = resumos.find((x) => x.card_id === k.id);
         return (
-          <div className="fatura-bloco" key={k.id}>
+          <div className="fatura-bloco" key={k.id} id={`cartao-${k.id}`}>
             <div className="linha entre">
               <div className="grow">
                 <strong className="com-logo"><Logo nome={k.apelido} sempre />{k.apelido}</strong>{k.final4 && <span className="sub"> · final {k.final4}</span>}

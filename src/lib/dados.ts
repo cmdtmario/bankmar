@@ -12,6 +12,8 @@ export interface Cartao {
   pontos_obs?: string | null; anuidade?: number | null; link?: string | null; observacoes?: string | null; cashback_pct?: number; vip_acessos?: number | null;
   vip_renovacao?: string | null; vip_obs?: string | null; instituicao_invest?: string | null; beneficio_status?: 'nunca' | 'ok' | 'alterado' | 'nao_verificado';
   beneficio_verificado_em?: string | null; desativado_em?: string | null;
+  /** Adicionais: final e pessoa dona (lançamentos desse final entram 100% dela). */
+  adicionais?: { final4: string; pessoa_id: string }[];
 }
 export interface PagamentoDb extends Pagamento { id: string; bill_id: string | null; invoice_id: string | null; banco: string | null }
 export interface Conta { id: string; competencia: string; template_id: string | null; descricao: string; vencimento: string | null; valor: number; banco_pagamento: string | null; category_id: string | null; split_rule: RegraDivisao; observacao: string | null; origem: string; total_mario?: number; pagamentos: PagamentoDb[] }

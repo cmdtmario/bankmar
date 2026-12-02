@@ -36,7 +36,7 @@ export async function carregarCartoes(): Promise<DadosCartoes> {
 }
 
 const CAMPOS_CARTAO = ['apelido', 'emissor', 'final4', 'dia_vencimento', 'banco_pagamento', 'ativo', 'bandeira', 'dia_fechamento', 'mil_conta_id', 'pontos_nacional',
-  'pontos_internacional', 'pontos_obs', 'anuidade', 'link', 'observacoes', 'cashback_pct', 'vip_acessos', 'vip_renovacao', 'vip_obs', 'instituicao_invest', 'desativado_em'] as const;
+  'pontos_internacional', 'pontos_obs', 'anuidade', 'link', 'observacoes', 'cashback_pct', 'vip_acessos', 'vip_renovacao', 'vip_obs', 'instituicao_invest', 'desativado_em', 'adicionais'] as const;
 
 export async function salvarCartao(c: Partial<Cartao>) {
   const d: Record<string, unknown> = {};

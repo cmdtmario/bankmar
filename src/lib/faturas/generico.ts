@@ -149,6 +149,10 @@ export function lerGenerico(itens: TextItem[]): FaturaLida {
   // Seções de parcelas de faturas futuras não entram nesta fatura.
   const futuras = itens.filter((i) => /pr[óo]ximas faturas|lan[çc]amentos futuros|parcelas futuras|compras parceladas - pr/i.test(i.s));
   const ehFutura = (sg: { p: number; x: number; y: number }) => futuras.some((h) => h.p === sg.p && sg.y > h.y && sg.x >= h.x - 30);
+  // Seções por cartão ("NOME - 4258 XXXX XXXX 7494"): cada lançamento fica com o final da seção acima dele.
+  const RE_MASC = /\d[\d\s]{0,6}[X*•x+"'·]{2,}[\sX*•x+"'·.]*?(\d{4})\b/;
+  const secoes = linhas.map((l) => ({ p: l.p, y: l.y, f: l.texto.match(RE_MASC)?.[1] ?? l.texto.match(/\bfinal\s*(\d{4})\b/i)?.[1] })).filter((s): s is { p: number; y: number; f: string } => Boolean(s.f));
+  const finalDe = (sg: { p: number; y: number }) => [...secoes].reverse().find((s) => s.p < sg.p || (s.p === sg.p && s.y < sg.y))?.f ?? null;
   for (const seg of segmentos(itens)) {
     if (ehFutura(seg)) continue;
     const ini = seg.texto.match(RE_INICIO);
@@ -169,7 +173,7 @@ export function lerGenerico(itens: TextItem[]): FaturaLida {
     const chave = `${seg.p}|${ddmm}|${descricao}|${valor}`;
     if (vistas.has(chave)) continue;
     vistas.add(chave);
-    lidas.push({ data, descricao, parcelaAtual: atual, parcelasTotal: total, valor: Math.round(valor * 100) / 100 });
+    lidas.push({ data, descricao, parcelaAtual: atual, parcelasTotal: total, valor: Math.round(valor * 100) / 100, cartaoFinal: finalDe(seg) });
   }
   if (!lidas.length) throw new LeitorError('Não reconheci lançamentos neste PDF (layout diferente). Use "Colar texto" e me envie uma fatura de amostra para criar o leitor deste banco.');
   return {

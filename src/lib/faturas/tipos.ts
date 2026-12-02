@@ -14,6 +14,8 @@ export interface LinhaFatura {
   parcelaAtual: number | null;
   parcelasTotal: number | null;
   valor: number; // R$; negativo = crédito/estorno
+  /** Final do cartão da seção em que o lançamento aparece (titular ou adicional), quando a fatura separa por cartão. */
+  cartaoFinal?: string | null;
 }
 
 export interface FaturaLida {
