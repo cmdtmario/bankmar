@@ -30,19 +30,35 @@ export function agruparPorMarcador(itens: ItemPessoa[]): Grupo[] {
 
 export const rotuloParcela = (i: ItemPessoa) => (i.parcela_atual && i.parcelas_total ? ` (${i.parcela_atual}/${i.parcelas_total})` : '');
 
-export function textoWhatsApp(p: { pessoa: string; periodo: string; itens: ItemPessoa[]; recebido: number; pix: string | null }) {
+export function textoWhatsApp(p: { pessoa: string; periodo: string; itens: ItemPessoa[]; recebido: number; pix: string | null; link?: string | null }) {
   const grupos = agruparPorMarcador(p.itens);
   const total = somaCentavos(p.itens.map((i) => i.valor));
-  const linhas = [`*Resumo ${p.pessoa} — ${p.periodo}*`, ''];
+  const aPagar = somaCentavos([total, -p.recebido]);
+  const linhas = [`🧾 *Resumo ${p.pessoa} — ${p.periodo}*`, ''];
   for (const g of grupos) {
-    linhas.push(`*${g.marcador ?? 'Pessoal'}*`);
-    for (const i of g.itens) linhas.push(`• ${dataBR(i.data)} ${i.descricao}${rotuloParcela(i)}: ${brl(i.valor)}`);
-    linhas.push(`Subtotal: ${brl(g.subtotal)}`, '');
+    linhas.push(`${g.marcador && /sal[aã]o/i.test(g.marcador) ? '✂️' : '👤'} *${g.marcador ?? 'Pessoal'}*`);
+    for (const i of g.itens) linhas.push(`${i.cartao ? '💳' : '📄'} ${dataBR(i.data)} ${i.descricao}${rotuloParcela(i)}: ${brl(i.valor)}`);
+    linhas.push(`_Subtotal: ${brl(g.subtotal)}_`, '');
   }
   linhas.push(`*Total: ${brl(total)}*`);
-  if (p.recebido) linhas.push(`Já recebido: ${brl(p.recebido)}`, `*A pagar: ${brl(somaCentavos([total, -p.recebido]))}*`);
-  if (p.pix) linhas.push('', `Pix: ${p.pix}`);
+  if (p.recebido) linhas.push(`✅ Já recebido: ${brl(p.recebido)}`);
+  linhas.push(`💰 *A pagar: ${brl(aPagar)}*`);
+  if (p.link) linhas.push('', `👉 Confira e pague pelo Pix: ${p.link}`);
+  else if (p.pix) linhas.push('', `🔑 Pix: ${p.pix}`);
   return linhas.join('\n');
+}
+
+/** Mensagem curta para mandar o link de consulta: valor a pagar e o link (o detalhe fica na página). */
+export function textoLinkWhatsApp(p: { pessoa: string; periodo: string; aPagar: number; link: string }) {
+  const nome = p.pessoa.split(' ')[0];
+  return [
+    `Oi, ${nome}! 👋`,
+    `🧾 Seu resumo de *${p.periodo}* está pronto.`,
+    p.aPagar > 0 ? `💰 *A pagar: ${brl(p.aPagar)}*` : '🎉 Está tudo pago!',
+    '',
+    p.aPagar > 0 ? `👉 Confira os itens e pague pelo Pix (copia e cola) aqui:` : '👉 Os itens estão aqui:',
+    p.link,
+  ].join('\n');
 }
 
 /**

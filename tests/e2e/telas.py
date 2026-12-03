@@ -171,6 +171,8 @@ DADOS.update({
          "plano": {"resumo": "Agachamento 4×6-8 com 62,5 kg.", "fichas": [{"nome": "Pernas", "dia_semana": _DIA, "tipo": "musculacao", "itens": [{"exercicio": "Barbell_Squat", "series": 4, "reps": "6-8", "carga": 62.5, "descanso_seg": 150}]}]}},
     ],
 })
+DADOS["payment_notices"] = [{"id": "n1", "person_id": "p1", "valor": 658.31, "avisado_em": HOJE.isoformat() + "T12:40:00Z", "status": "pendente",
+                            "people": {"nome": "Diego"}, "share_links": {"inicio": COMP.isoformat(), "fim": (mes(HOJE, 1) - timedelta(days=1)).isoformat()}}]
 DADOS["inv_cotacoes"] = [{"codigo": k, "data": (HOJE - timedelta(days=d)).isoformat(), "preco": round(v * (1 + 0.08 * math.sin(d / 23 + len(k)) - 0.0003 * d), 2)}
                          for k, v in _BASE.items() for d in range(1, 400) if (HOJE - timedelta(days=d)).weekday() < 5]
 DADOS["inv_cotacoes_recentes"] = [{"codigo": k, "data": HOJE.isoformat(), "preco": v, "anterior": round(v / (1 + _VAR[k]), 4), "atualizado_em": HOJE.isoformat() + "T13:30:00Z", "data_anterior": None} for k, v in _BASE.items()]
@@ -192,7 +194,8 @@ def responder(route):
     if m.group(1):
         corpo = {"disponivel": True, "pessoa": "Diego", "pix": "diego@pix.exemplo", "inicio": COMP.isoformat(), "fim": (mes(HOJE, 1) - timedelta(days=1)).isoformat(),
                  "itens": [{k: i[k] for k in ("data", "descricao", "parcela_atual", "parcelas_total", "cartao", "valor")} | {"marcador": i["tag_nome"]} for i in DADOS["person_items"] if i["person_id"] == "p1"],
-                 "total": 1658.31, "recebido": 1000, "saldo": 658.31} if m.group(2) == "get_shared_summary" else {}
+                 "total": 1658.31, "recebido": 1000, "saldo": 658.31, "aviso": None} if m.group(2) == "get_shared_summary" else \
+                {"ok": True, "valor": 658.31, "avisado_em": HOJE.isoformat() + "T15:00:00Z"} if m.group(2) == "avisar_pagamento_link" else {}
         return route.fulfill(status=200, content_type="application/json", body=json.dumps(corpo))
     tabela = m.group(2)
     linhas = DADOS.get(tabela, [])
@@ -259,6 +262,9 @@ def main():
             pg.goto(BASE + "/")
             pg.wait_for_load_state("networkidle")
             assert pg.get_by_text("A pagar nos próximos dias").is_visible()
+            assert pg.get_by_text("Diego conferiu e foi pagar").is_visible(), "aviso de pagamento não aparece no painel"
+            assert pg.get_by_role("button", name="Confirmar pagamento").is_visible()
+            pg.locator(".avisos-pagamento").screenshot(path=str(SAIDA / f"{nome_tam}-19-aviso-pagamento.png"))
             assert pg.get_by_text("Neoenergia").is_visible(), "conta atrasada não aparece no painel"
             assert pg.get_by_text("venceu há 3 dias").is_visible()
             pg.get_by_role("button", name="Pagar").first.click()
@@ -513,8 +519,15 @@ def main():
             pg2.context.route("https://demo.supabase.co/**", responder)
             pg2.goto(BASE + "/c/token-demo")
             pg2.wait_for_load_state("networkidle")
-            assert pg2.get_by_text("Resumo de Diego").is_visible()
+            assert pg2.get_by_text("Olá, Diego!").is_visible()
             pg2.screenshot(path=str(SAIDA / f"{nome_tam}-30-link-diego.png"), full_page=True)
+            pg2.get_by_role("button", name=re.compile("Conferido, pagar")).click()
+            codigo = pg2.get_by_label("Código Pix copia e cola")
+            codigo.wait_for()
+            assert codigo.input_value().startswith("000201") and "br.gov.bcb.pix" in codigo.input_value(), "código Pix inválido"
+            assert pg2.get_by_text("O Mario foi avisado").is_visible(), "aviso de pagamento não confirmado na página"
+            pg2.wait_for_selector(".pub-qr img")
+            pg2.screenshot(path=str(SAIDA / f"{nome_tam}-31-link-pagar.png"), full_page=True)
             ctx.close()
         nav.close()
     erros = [e for e in erros if "favicon" not in e and "manifest" not in e.lower()]

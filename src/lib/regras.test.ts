@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { statusConta, calcularDivisao, DivisaoError, planejarImportacao, chaveEstabelecimento, sugerirCategoria, conferirTotal, contemNumeroCartao, parcelasFuturas, pagoTotalmente } from './regras';
 import { lerCodigoBoleto, BoletoError } from './boleto';
-import { agruparPorMarcador, textoWhatsApp } from './resumo';
+import { agruparPorMarcador, textoLinkWhatsApp, textoWhatsApp } from './resumo';
 import { parseValorBR, hojeBrasilia } from './formato';
 
 describe('RF-12 status (fórmula da planilha)', () => {
@@ -131,6 +131,15 @@ describe('RF-39/39a resumo por pessoa', () => {
     expect(t.replace(/ /g, ' ')).toContain('*Total: R$ 1.658,31*');
     expect(t.replace(/ /g, ' ')).toContain('*A pagar: R$ 658,31*');
     expect(t).toContain('Pix: diego@pix');
+    const comLink = textoWhatsApp({ pessoa: 'Diego', periodo: 'novembro de 2026', itens, recebido: 1000, pix: 'diego@pix', link: 'https://x/c/abc' });
+    expect(comLink).toContain('Confira e pague pelo Pix: https://x/c/abc');
+    expect(comLink).not.toContain('Pix: diego@pix');
+  });
+  it('mensagem curta do link', () => {
+    const t = textoLinkWhatsApp({ pessoa: 'Diego Moreira', periodo: 'dezembro de 2026', aPagar: 5560.9, link: 'https://x/c/abc' }).replace(/\u00a0/g, ' ');
+    expect(t).toContain('Oi, Diego!');
+    expect(t).toContain('*A pagar: R$ 5.560,90*');
+    expect(t.endsWith('https://x/c/abc')).toBe(true);
   });
 });
 

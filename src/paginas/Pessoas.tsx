@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { supabase, ok } from '../lib/supabase';
 import type { Pessoa, Tag } from '../lib/dados';
-import { agruparPorMarcador, extratoPessoa, rotuloParcela, textoWhatsApp, type ItemPessoa } from '../lib/resumo';
+import { lerChave } from '../lib/pix';
+import { agruparPorMarcador, extratoPessoa, rotuloParcela, textoLinkWhatsApp, textoWhatsApp, type ItemPessoa } from '../lib/resumo';
 import { gerarPdfResumo } from '../lib/pdfResumo';
 import { gerarToken, sha256Hex } from '../lib/token';
 import { brl, dataBR, competenciaDe, hojeBrasilia, somaMeses, somaCentavos, nomeMes } from '../lib/formato';
@@ -51,7 +52,8 @@ export function Pessoas() {
           <div className="campos">
             <label>Nome<input value={edit.nome ?? ''} onChange={(e) => setEdit({ ...edit, nome: e.target.value })} /></label>
             <label>Apelido<input value={edit.apelido ?? ''} onChange={(e) => setEdit({ ...edit, apelido: e.target.value || null })} /></label>
-            <label>Chave Pix (aparece no resumo)<input value={edit.pix ?? ''} onChange={(e) => setEdit({ ...edit, pix: e.target.value || null })} /></label>
+            <label>Sua chave Pix para esta pessoa pagar<input value={edit.pix ?? ''} placeholder="celular, e-mail, CPF ou aleatória" onChange={(e) => setEdit({ ...edit, pix: e.target.value || null })} />
+              {edit.pix && <span className="sub">Vai no Pix como {lerChave(edit.pix).tipo === 'desconhecida' ? 'chave' : lerChave(edit.pix).tipo}: {lerChave(edit.pix).chave}</span>}</label>
             <label>Ativa<select value={edit.ativo ? '1' : '0'} onChange={(e) => setEdit({ ...edit, ativo: e.target.value === '1' })}><option value="1">Sim</option><option value="0">Não</option></select></label>
           </div>
           <button className="pri" onClick={() => rodar(async () => {
@@ -110,7 +112,8 @@ export function PessoaDetalhe() {
   const periodo = ini === fim ? nomeMes(ini) : `${nomeMes(ini)} a ${nomeMes(fim)}`;
   const total = somaCentavos((itens ?? []).map((i) => i.valor));
   const recebido = somaCentavos(recs.map((r) => r.valor));
-  const texto = itens ? textoWhatsApp({ pessoa: pessoa.nome, periodo, itens, recebido, pix: pessoa.pix }) : '';
+  const texto = itens ? textoWhatsApp({ pessoa: pessoa.nome, periodo, itens, recebido, pix: pessoa.pix, link: novoLink }) : '';
+  const aPagar = somaCentavos([total, -recebido]);
 
   return (
     <main>
@@ -197,8 +200,13 @@ export function PessoaDetalhe() {
         })}>Gerar link de consulta</button>
       </div>
       {novoLink && (
-        <div className="okmsg">Link (válido por 30 dias; só aparece agora — copie):<br /><code style={{ wordBreak: 'break-all' }}>{novoLink}</code><br />
-          <button onClick={() => navigator.clipboard.writeText(novoLink)}>Copiar link</button></div>
+        <div className="okmsg">Link (válido por 30 dias; só aparece agora — copie ou envie):<br /><code style={{ wordBreak: 'break-all' }}>{novoLink}</code>
+          <div className="linha" style={{ marginTop: 8 }}>
+            <a href={`https://wa.me/?text=${encodeURIComponent(textoLinkWhatsApp({ pessoa: pessoa.nome, periodo, aPagar, link: novoLink }))}`} target="_blank" rel="noopener noreferrer"><button className="pri">Enviar link no WhatsApp</button></a>
+            <button onClick={() => navigator.clipboard.writeText(novoLink)}>Copiar link</button>
+          </div>
+          {!pessoa.pix && <p className="sub" style={{ margin: '8px 0 0' }}>Sem chave Pix cadastrada para {pessoa.nome}: o link não terá o botão de pagar. Cadastre em Editar pessoa.</p>}
+        </div>
       )}
       {links.length > 0 && (
         <div className="card">

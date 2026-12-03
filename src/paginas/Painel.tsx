@@ -14,6 +14,7 @@ import { PainelPgbl } from '../ui/PainelPgbl';
 import { carregarIr } from '../lib/dadosIr';
 import { tetoPgbl } from '../lib/ir';
 import { TEMA } from '../ui/tema';
+import { AvisosPagamento } from '../ui/AvisosPagamento';
 
 const PALETA = TEMA.serie;
 const brlCurto = (v: number) => (Math.abs(v) >= 1000 ? `${(v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil` : v.toLocaleString('pt-BR', { maximumFractionDigits: 0 }));
@@ -65,6 +66,7 @@ export function Painel() {
         <button className="icone" onClick={() => setComp(somaMeses(comp, 1))} aria-label="Próximo mês"><ChevronRight size={20} /></button>
       </div>
       <Erro msg={erro} />
+      <AvisosPagamento onBaixa={carregar} />
 
       {/* Mostrador: o único momento animado da tela */}
       <section className="card destaque">
