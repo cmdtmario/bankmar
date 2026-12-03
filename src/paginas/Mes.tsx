@@ -141,7 +141,8 @@ export function Mes() {
                 <button className="pri" onClick={() => rodar(async () => {
                   const v = numeroDe(rapido.valor);
                   if (v == null) throw new Error('Informe o valor.');
-                  ok(await supabase.from('bills').update({ valor: v, vencimento: rapido.vencimento || null }).eq('id', aberto.id));
+                  // Como na edição completa (Contas): o mês da conta acompanha o vencimento, senão a parte de quem divide fica no mês antigo.
+                  ok(await supabase.from('bills').update({ valor: v, vencimento: rapido.vencimento || null, ...(rapido.vencimento ? { competencia: competenciaDe(rapido.vencimento) } : {}) }).eq('id', aberto.id));
                   setRapido(null); await carregar();
                 })}>Salvar</button>
                 <button onClick={() => setRapido(null)}>Cancelar</button>
