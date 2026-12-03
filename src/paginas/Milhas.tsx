@@ -380,7 +380,7 @@ function Movimentos({ d, nomeConta, onMudou, fixa }: { d: DadosMilhas; nomeConta
 }
 
 function NovoMovimento({ contas, conta, tipo = 'entrada', onFechar, onSalvo }: { contas: ContaMilhas[]; conta: string; tipo?: 'entrada' | 'saida' | 'custo'; onFechar: () => void; onSalvo: () => void }) {
-  const [m, setM] = useState({ conta, data: hojeBrasilia(), tipo: tipo as 'entrada' | 'saida' | 'custo', origem: tipo === 'entrada' ? 'cartao' : tipo === 'saida' ? 'uso' : 'clube', qtd: '', descricao: '' });
+  const [m, setM] = useState({ conta, data: hojeBrasilia(), tipo: tipo as 'entrada' | 'saida' | 'custo', origem: tipo === 'entrada' ? 'cartao' : tipo === 'saida' ? 'uso' : 'clube', qtd: '', custo: '', descricao: '' });
   const [nova, setNova] = useState({ programa: '', titular: 'Mário' });
   const { erro, ocupado, rodar } = useAcao();
   const origens = m.tipo === 'entrada' ? ['cartao', 'clube', 'compra', 'transferencia', 'bonus_transferencia', 'voo', 'bonus', 'outros'] : m.tipo === 'saida' ? ['uso', 'expiracao', 'ajuste', 'outros'] : ['clube', 'compra', 'cashback', 'outros'];
@@ -397,16 +397,28 @@ function NovoMovimento({ contas, conta, tipo = 'entrada', onFechar, onSalvo }: {
         </select></label>
         <label>Origem<select value={m.origem} onChange={(e) => setM({ ...m, origem: e.target.value })}>{origens.map((o) => <option key={o} value={o}>{ORIGENS[o]}</option>)}</select></label>
         <label>{m.tipo === 'custo' ? 'Valor (R$)' : 'Pontos'}<input inputMode="decimal" value={m.qtd} onChange={(e) => setM({ ...m, qtd: e.target.value })} /></label>
+        {m.tipo === 'entrada' && <label>Quanto custou (R$)<input inputMode="decimal" value={m.custo} placeholder="opcional" onChange={(e) => setM({ ...m, custo: e.target.value })} /></label>}
         <label>Data<input type="date" value={m.data} onChange={(e) => setM({ ...m, data: e.target.value })} /></label>
         <label className="campo-largo">Descrição<input value={m.descricao} onChange={(e) => setM({ ...m, descricao: e.target.value })} /></label>
       </div>
+      {m.tipo === 'entrada' && (() => {
+        const p = numeroDe(m.qtd), c = numeroDe(m.custo);
+        return p && p > 0 && c && c > 0 ? <p className="sub">Milheiro desta entrada: {mil((c / p) * 1000)}. Pontos e custo entram juntos.</p> : null;
+      })()}
       <Erro msg={erro} />
       <button className="pri" disabled={ocupado} onClick={() => rodar(async () => {
         const v = numeroDe(m.qtd);
         if (v == null || v <= 0) throw new Error(m.tipo === 'custo' ? 'Informe o valor.' : 'Informe os pontos.');
         const conta_id = m.conta || (nova.programa.trim() ? await garantirConta(nova.programa, nova.titular.trim() || 'Mário', (nova.titular.trim() || 'Mário') !== 'Mário') : '');
         if (!conta_id) throw new Error('Escolha a conta ou informe o programa.');
-        await inserirMovimentos([{ conta_id, data: m.data, tipo: m.tipo, origem: m.origem, pontos: m.tipo === 'custo' ? null : v, valor: m.tipo === 'custo' ? v : null, descricao: m.descricao.trim() || null }]);
+        const custo = m.tipo === 'entrada' && m.custo.trim() ? numeroDe(m.custo) : null;
+        if (m.tipo === 'entrada' && m.custo.trim() && (custo == null || custo < 0)) throw new Error('Custo inválido.');
+        const descricao = m.descricao.trim() || null;
+        // Entrada com custo (ex.: 1.000 pontos do clube por R$ 49,90): grava os dois movimentos de uma vez.
+        await inserirMovimentos([
+          { conta_id, data: m.data, tipo: m.tipo, origem: m.origem, pontos: m.tipo === 'custo' ? null : v, valor: m.tipo === 'custo' ? v : null, descricao },
+          ...(custo ? [{ conta_id, data: m.data, tipo: 'custo' as const, origem: m.origem, pontos: null, valor: custo, descricao }] : []),
+        ]);
         onSalvo();
       })}>Salvar</button>
     </Modal>
