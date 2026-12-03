@@ -141,6 +141,11 @@ describe('RF-39/39a resumo por pessoa', () => {
     expect(t).toContain('*A pagar: R$ 5.560,90*');
     expect(t.endsWith('https://x/c/abc')).toBe(true);
   });
+  it('sem emojis (no WhatsApp do Windows viram "�")', () => {
+    const fora = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/u;
+    expect(textoLinkWhatsApp({ pessoa: 'Diego', periodo: 'dezembro de 2026', aPagar: 10, link: 'https://x' })).not.toMatch(fora);
+    expect(textoWhatsApp({ pessoa: 'Diego', periodo: 'novembro de 2026', itens, recebido: 1000, pix: 'diego@pix', link: 'https://x' })).not.toMatch(fora);
+  });
 });
 
 describe('Formatos', () => {
