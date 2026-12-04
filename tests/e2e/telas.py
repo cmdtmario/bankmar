@@ -534,7 +534,7 @@ def main():
             codigo = pg2.get_by_label("Código Pix copia e cola")
             codigo.wait_for()
             assert codigo.input_value().startswith("000201") and "br.gov.bcb.pix" in codigo.input_value(), "código Pix inválido"
-            assert pg2.get_by_text("O Mario foi avisado").is_visible(), "aviso de pagamento não confirmado na página"
+            pg2.get_by_text("O Mario foi avisado").wait_for(timeout=5000)  # a resposta do aviso chega depois do código Pix
             pg2.wait_for_selector(".pub-qr img")
             pg2.screenshot(path=str(SAIDA / f"{nome_tam}-31-link-pagar.png"), full_page=True)
             ctx.close()
