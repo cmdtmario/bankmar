@@ -6,7 +6,7 @@ import { inferirData, separarParcela, RE_FINAL_CARTAO } from './comum';
 import { LeitorError, type FaturaLida, type LinhaFatura, type TextItem } from './tipos';
 
 const MESES: Record<string, string> = { JAN: '01', FEV: '02', FEB: '02', MAR: '03', ABR: '04', APR: '04', MAI: '05', MAY: '05', JUN: '06', JUL: '07', AGO: '08', AUG: '08', SET: '09', SEP: '09', OUT: '10', OCT: '10', NOV: '11', DEZ: '12', DEC: '12' };
-const RE_INICIO = /^(\d{2}\/\d{2})(?:\/(\d{2,4}))?\s+|^(\d{1,2})\s+(JAN|FEV|FEB|MAR|ABR|APR|MAI|MAY|JUN|JUL|AGO|AUG|SET|SEP|OUT|OCT|NOV|DEZ|DEC)\.?\s+/i;
+const RE_INICIO = /^(\d{2}\/\d{2})(?:\/(\d{1,4}))?\s+|^(\d{1,2})\s+(JAN|FEV|FEB|MAR|ABR|APR|MAI|MAY|JUN|JUL|AGO|AUG|SET|SEP|OUT|OCT|NOV|DEZ|DEC)\.?\s+/i;
 const RE_VALOR_FIM = /(-|−)?\s*(?:R\$\s*)?(-|−)?\s*(\d{1,3}(?:\.\d{3})*,\d{2})\s*(C|CR|D|-)?\s*$/i;
 /** Linhas que não são compras: pagamentos, saldos e totais do resumo. */
 const IGNORAR = /^(pagamento|pgto|pagto|obrigado pelo pagamento|saldo anterior|total|subtotal|limite|valor total|fatura anterior|pagamento m[ií]nimo|encargos do pr[óo]ximo|cr[ée]dito rotativo dispon)/i;
@@ -61,7 +61,7 @@ function acharTotal(linhas: Linha[], soma?: number): number | null {
   return c[0] ?? null;
 }
 
-const RE_DATA_ITEM = /^(\d{2}\/\d{2}(\/\d{2,4})?|\d{1,2}\s+(JAN|FEV|FEB|MAR|ABR|APR|MAI|MAY|JUN|JUL|AGO|AUG|SET|SEP|OUT|OCT|NOV|DEZ|DEC)\.?)(\s|$)/i;
+const RE_DATA_ITEM = /^(\d{2}\/\d{2}(\/\d{1,4})?|\d{1,2}\s+(JAN|FEV|FEB|MAR|ABR|APR|MAI|MAY|JUN|JUL|AGO|AUG|SET|SEP|OUT|OCT|NOV|DEZ|DEC)\.?)(\s|$)/i;
 const RE_VALOR_ITEM = /^(-|−)?\s*(R\$\s*)?(-|−)?\s*\d{1,3}(\.\d{3})*,\d{2}\s*(C|CR|D|-)?$/i;
 
 /**
@@ -151,7 +151,7 @@ export function lerGenerico(itens: TextItem[]): FaturaLida {
   const ehFutura = (sg: { p: number; x: number; y: number }) => futuras.some((h) => h.p === sg.p && sg.y > h.y && sg.x >= h.x - 30);
   // Seções por cartão ("NOME - 4258 XXXX XXXX 7494"): cada lançamento fica com o final da seção acima dele.
   const RE_MASC = /\d[\d\s]{0,6}[X*•x+"'·]{2,}[\sX*•x+"'·.]*?(\d{4})\b/;
-  const secoes = linhas.map((l) => ({ p: l.p, y: l.y, f: l.texto.match(RE_MASC)?.[1] ?? l.texto.match(/\bfinal\s*(\d{4})\b/i)?.[1] })).filter((s): s is { p: number; y: number; f: string } => Boolean(s.f));
+  const secoes = linhas.map((l) => ({ p: l.p, y: l.y, f: l.texto.match(RE_MASC)?.[1] ?? l.texto.match(/\bfinal\s*(\d{4})\b/i)?.[1] ?? l.texto.match(/\bNR\.?\s*(\d{4})\b/)?.[1] })).filter((s): s is { p: number; y: number; f: string } => Boolean(s.f));
   const finalDe = (sg: { p: number; y: number }) => [...secoes].reverse().find((s) => s.p < sg.p || (s.p === sg.p && s.y < sg.y))?.f ?? null;
   for (const seg of segmentos(itens)) {
     if (ehFutura(seg)) continue;
@@ -166,8 +166,12 @@ export function lerGenerico(itens: TextItem[]): FaturaLida {
     const valor = (parseValorBR(fim[3]) ?? 0) * (negativo ? -1 : 1);
     if (!valor) continue;
     const ddmm = ini[1] ?? `${ini[3].padStart(2, '0')}/${MESES[ini[4].toUpperCase()]}`;
-    const anoExplicito = ini[2] ? (ini[2].length === 2 ? `20${ini[2]}` : ini[2]) : null;
-    const { descricao, atual, total } = separarParcela(desc.replace(/\s*-?\s*parcela\s*(\d{1,2})\s*(?:\/|de)\s*(\d{1,2})$/i, (_m, a: string, b: string) => ` ${a.padStart(2, '0')}/${b.padStart(2, '0')}`));
+    // ano com 1 ou 3 dígitos é coluna cortada (ex.: "01/12/2" no boleto da Porto): o ano vem do vencimento
+    const anoExplicito = ini[2] && (ini[2].length === 2 || ini[2].length === 4) ? (ini[2].length === 2 ? `20${ini[2]}` : ini[2]) : null;
+    const sep = separarParcela(desc.replace(/\s*-?\s*parcela\s*(\d{1,2})\s*(?:\/|de)\s*(\d{1,2})$/i, (_m, a: string, b: string) => ` ${a.padStart(2, '0')}/${b.padStart(2, '0')}`));
+    // "TAG PORTO ... 11/26" é mês/ano de referência (nov/26), não parcela 11 de 26: o "NN" é o mês da compra e o "AA" o ano do vencimento.
+    const mesAno = sep.atual != null && sep.total != null && sep.atual === Number(ddmm.slice(3, 5)) && [Number(vencimento.slice(2, 4)), Number(vencimento.slice(2, 4)) - 1].includes(sep.total);
+    const { descricao, atual, total } = mesAno ? { descricao: desc, atual: null, total: null } : sep;
     const data = anoExplicito ? `${anoExplicito}-${ddmm.slice(3, 5)}-${ddmm.slice(0, 2)}` : inferirData(ddmm, vencimento, atual);
     // Algumas faturas repetem o detalhamento (resumo + extrato): a mesma linha na mesma página só entra uma vez.
     const chave = `${seg.p}|${ddmm}|${descricao}|${valor}`;

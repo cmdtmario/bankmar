@@ -175,3 +175,30 @@ describe('Cartão adicional', () => {
     expect(r.linhas.map((l) => [l.descricao, l.cartaoFinal])).toEqual([['MERCADO', '8430'], ['FARMACIA', '7494']]);
   });
 });
+
+describe('Boleto da fatura Porto (leitor genérico, venc. 08/12/2026)', async () => {
+  const portoFix = (await import('./__fixtures__/porto-boleto-2026-12.json')).default as TextItem[];
+  const f = lerFatura('outro', portoFix);
+  it('lê vencimento, final e total', () => {
+    expect(f.vencimento).toBe('2026-12-08');
+    expect(f.final4).toBe('8006');
+    expect(f.totalEsperado).toBe(545.45);
+  });
+  it('data com ano cortado ("01/12/2") vira data completa pelo vencimento', () => {
+    const iof = f.linhas.find((l) => l.descricao.startsWith('IOF TRANSACOES'))!;
+    expect(iof.data).toBe('2026-12-01');
+    expect(f.linhas.find((l) => l.descricao.startsWith('PG *BELEZA NA WEB'))).toMatchObject({ data: '2026-10-13', parcelaAtual: 2, parcelasTotal: 2, valor: 97.45 });
+  });
+  it('soma confere com o total; pagamento da fatura anterior fica fora', () => {
+    expect(f.linhas.some((l) => /PGTO FATURA/.test(l.descricao))).toBe(false);
+    expect(soma(f.linhas)).toBe(545.45);
+    expect(f.linhas).toHaveLength(7);
+  });
+  it('"11/26" no fim da TAG é mês/ano de referência, não parcela', () => {
+    expect(f.linhas.find((l) => l.descricao.startsWith('TAG PORTO'))).toMatchObject({ data: '2026-11-09', parcelaAtual: null, descricao: 'TAG PORTO BANK SSL-0A56 11/26' });
+  });
+  it('cada lançamento fica com o final da seção "NR.0000"', () => {
+    expect(f.linhas.find((l) => l.descricao.startsWith('TAG PORTO'))!.cartaoFinal).toBe('8113');
+    expect(f.linhas.find((l) => l.descricao.startsWith('GetYourGuide'))!.cartaoFinal).toBe('0217');
+  });
+});
