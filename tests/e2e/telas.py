@@ -321,9 +321,18 @@ def main():
                 assert not pg.get_by_role("dialog", name="Menu").count(), "gaveta não fechou ao escolher"
             else:
                 assert pg.locator(".menu-lateral").is_visible(), "menu lateral ausente no computador"
-            # mês: atalho para alterar o valor
+            # mês: filtro por situação
             pg.goto(BASE + "/mes")
             pg.wait_for_load_state("networkidle")
+            filtros = pg.get_by_role("group", name="Filtrar por situação")
+            total_linhas = pg.locator(".razao-linha").count()
+            filtros.get_by_role("button", name=re.compile("^Zeradas")).click()
+            assert pg.locator(".razao-linha").count() < total_linhas, "filtro não reduziu a lista"
+            assert pg.locator(".razao-linha", has_text="Inter Black").is_visible(), "fatura zerada some no filtro Zeradas"
+            pg.screenshot(path=str(SAIDA / f"{nome_tam}-70-mes-filtro.png"))
+            filtros.get_by_role("button", name=re.compile("^Todas")).click()
+            assert pg.locator(".razao-linha").count() == total_linhas
+            # mês: atalho para alterar o valor
             pg.locator(".razao-linha", has_text="Neoenergia").first.click()
             pg.get_by_role("button", name="Alterar valor ou vencimento").click()
             assert pg.get_by_label("Valor deste mês").is_visible(), "edição rápida do valor"

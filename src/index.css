@@ -606,3 +606,6 @@ label.check input { width: 20px; height: 20px; accent-color: var(--ouro); }
 .aviso-pg + .aviso-pg { border-top: 1px solid var(--linha); padding-top: 10px; margin-top: 6px; }
 .aviso-pg-ico { color: var(--alerta); flex: none; }
 .aviso-pg button { display: inline-flex; gap: 6px; align-items: center; }
+.filtros-mes { margin: 6px 0 8px; }
+.filtros-mes .chips { flex-wrap: wrap; }
+.chip-n { opacity: .7; font-variant-numeric: tabular-nums; margin-left: 2px; }

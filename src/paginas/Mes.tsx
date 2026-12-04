@@ -12,6 +12,9 @@ import { pctBR, brl, dataBR, hojeBrasilia, competenciaDe, somaMeses, nomeMes, so
 import { Carregando, Erro, Modal, Situacao, numeroDe, useAcao, useCadastros } from '../ui/comum';
 import { Logo, marcaDe } from '../ui/Logo';
 
+type FiltroMes = 'todas' | 'pendentes' | 'falta' | 'agendado' | 'pago' | 'zerada';
+const FILTROS: [FiltroMes, string][] = [['todas', 'Todas'], ['pendentes', 'Pendências'], ['falta', 'Falta pagar'], ['agendado', 'Agendadas'], ['pago', 'Pagas'], ['zerada', 'Zeradas']];
+
 export type Item = { tipo: 'conta' | 'fatura'; id: string; nome: string; vencimento: string | null; valor: number; mario: number; pagamentos: PagamentoDb[]; banco: string | null; obs?: string | null; extra?: string; irPlano?: string | null; cardId?: string; zerada?: 'conferida' | 'confirmar'; aguardando?: number };
 
 export function Mes() {
@@ -21,6 +24,7 @@ export function Mes() {
   const [renda, setRenda] = useState('');
   const [pagando, setPagando] = useState<Item | null>(null);
   const [detalhe, setDetalhe] = useState<string | null>(null);
+  const [filtro, setFiltro] = useState<FiltroMes>('todas');
   const [editando, setEditando] = useState<Partial<Conta> | null>(null);
   const [folhas, setFolhas] = useState<Mensal[]>([]);
   const [rapido, setRapido] = useState<{ valor: string; vencimento: string } | null>(null);
@@ -58,6 +62,15 @@ export function Mes() {
   const total = somaCentavos(itens.map((i) => i.valor));
   const totalMario = somaCentavos(itens.map((i) => i.mario));
   const pendentes = itens.filter((i) => i.zerada ? i.zerada === 'confirmar' : i.aguardando ? true : ['FALTA', 'VERIFICAR', 'CONFERIR HOJE'].includes(statusConta(i.valor, i.pagamentos, hoje).tipo));
+  // Filtro da lista por situação (fica escolhido ao trocar de mês).
+  const grupoDe = (i: Item): Exclude<FiltroMes, 'todas' | 'pendentes'> | null => {
+    if (i.zerada) return 'zerada';
+    if (i.aguardando) return null;
+    const t = statusConta(i.valor, i.pagamentos, hoje).tipo;
+    return t === 'PAGO' ? 'pago' : t === 'FALTA' ? 'falta' : t === 'AGENDADO' ? 'agendado' : null;
+  };
+  const contagem = (f: FiltroMes) => f === 'todas' ? itens.length : f === 'pendentes' ? pendentes.length : itens.filter((i) => grupoDe(i) === f).length;
+  const visiveis = filtro === 'todas' ? itens : filtro === 'pendentes' ? pendentes : itens.filter((i) => grupoDe(i) === filtro);
 
   // Mês todo pago (e faturas zeradas conferidas): abre direto o mês seguinte, uma vez.
   const avancou = useRef(false);
@@ -92,7 +105,7 @@ export function Mes() {
             <div><dt>Total do mês</dt><dd>{brl(total)}</dd></div>
             <div><dt>Sua parte</dt><dd>{brl(totalMario)}</dd></div>
             <div><dt>Da renda</dt><dd>{rendaNum ? pctBR(totalMario / rendaNum) : '—'}</dd></div>
-            <div><dt>Pendências</dt><dd className={pendentes.length ? 'alerta-txt' : ''}>{pendentes.length}</dd></div>
+            <div><dt>Pendências</dt><dd className={pendentes.length ? 'alerta-txt' : ''}>{pendentes.length ? <button className="link-acao" style={{ padding: 0, font: 'inherit', color: 'inherit' }} onClick={() => setFiltro('pendentes')} title="Mostrar só as pendências">{pendentes.length}</button> : 0}</dd></div>
           </dl>
           {folhas.length ? (
             <div className="renda-ir">
@@ -112,8 +125,18 @@ export function Mes() {
           </div>
           )}
           {!itens.length && <p className="sub">Nenhuma conta ou fatura neste mês. Cadastre contas recorrentes em “Contas” ou importe faturas em “Faturas”.</p>}
+          {itens.length > 0 && (
+            <div className="filtros-mes" role="group" aria-label="Filtrar por situação">
+              <div className="chips">
+                {FILTROS.filter(([f]) => f === 'todas' || f === filtro || contagem(f) > 0).map(([f, nome]) => (
+                  <button key={f} aria-pressed={filtro === f} className={filtro === f ? 'ativo' : ''} onClick={() => setFiltro(f)}>{nome} <span className="chip-n">{contagem(f)}</span></button>
+                ))}
+              </div>
+              {filtro !== 'todas' && <p className="sub" style={{ margin: '4px 0 0' }}>{visiveis.length ? `${visiveis.length} ${visiveis.length === 1 ? 'item' : 'itens'} · ${brl(somaCentavos(visiveis.map((i) => i.valor)))}` : `Nada em “${FILTROS.find(([f]) => f === filtro)?.[1]}” neste mês.`}</p>}
+            </div>
+          )}
           <ul className="razao">
-            {itens.map((i) => {
+            {visiveis.map((i) => {
               const st = statusConta(i.valor, i.pagamentos, hoje);
               return (
                 <li key={i.tipo + i.id}>
